@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, Booking } from "@/lib/api";
+import { api, ApiError, Booking } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
 
@@ -10,40 +10,37 @@ function formatPrice(cents: number) {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
-const statusColor: Record<string, string> = {
-  confirmed: "var(--moss)",
-  pending: "var(--brass)",
-  cancelled: "var(--ink-soft)",
-  completed: "var(--ink-soft)",
-  no_show: "var(--danger)",
-};
-
 export default function MyBookingsPage() {
-  const { token, user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { lang, t } = useI18n();
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
-    if (!token) {
+    if (!user) {
       router.push("/login");
       return;
     }
     api
-      .myBookings(token)
+      .myBookings()
       .then((data) => setBookings(data.sort((a, b) => a.start_time.localeCompare(b.start_time))))
+      .catch((err) => setError(err instanceof ApiError ? err.message : t.auth.genericError))
       .finally(() => setLoading(false));
-  }, [token, authLoading, router]);
+  }, [user, authLoading, router, t.auth.genericError]);
 
   async function handleCancel(id: string) {
-    if (!token) return;
+    if (!window.confirm(t.bookings.confirmCancel)) return;
     setCancellingId(id);
+    setError("");
     try {
-      const updated = await api.cancelBooking(id, token);
+      const updated = await api.cancelBooking(id);
       setBookings((prev) => prev.map((b) => (b.id === id ? updated : b)));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.bookings.cancelError);
     } finally {
       setCancellingId(null);
     }
@@ -60,77 +57,55 @@ export default function MyBookingsPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="container" style={{ padding: "72px 24px" }}>
-        <p style={{ color: "var(--ink-soft)" }}>{t.bookings.loading}</p>
+      <div className="container loading-box">
+        <p className="muted-text">{t.bookings.loading}</p>
       </div>
     );
   }
 
   return (
-    <div className="container" style={{ padding: "56px 24px 96px", maxWidth: 760 }}>
-      <p className="eyebrow" style={{ marginBottom: 8 }}>
-        {user?.full_name}
-      </p>
-      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>{t.bookings.title}</h1>
+    <div className="container-bookings">
+      <p className="eyebrow">{user?.full_name}</p>
+      <div className="section-header-row">
+        <h1>{t.bookings.title}</h1>
+      </div>
+
+      {error && <p className="error-text">{error}</p>}
 
       {bookings.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: "center" }}>
-          <p style={{ color: "var(--ink-soft)" }}>{t.bookings.empty}</p>
+        <div className="card card-empty">
+          <p className="muted-text">{t.bookings.empty}</p>
         </div>
       ) : (
         <div className="card">
-          {bookings.map((b, i) => {
+          {bookings.map((b) => {
             const statusText =
               t.bookings.statuses[b.status as keyof typeof t.bookings.statuses] || b.status;
             return (
-              <div
-                key={b.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 16,
-                  padding: "18px 20px",
-                  borderBottom: i < bookings.length - 1 ? "1px solid var(--line)" : "none",
-                  flexWrap: "wrap",
-                }}
-              >
+              <div key={b.id} className="list-row">
                 <div>
                   {b.business_name && (
-                    <p style={{ fontWeight: 600, fontSize: "1.05rem", marginBottom: 4 }}>
-                      {b.business_name}
+                    <p>
+                      <strong>{b.business_name}</strong>
                     </p>
                   )}
-                  {b.service_name && (
-                    <p style={{ fontSize: "0.86rem", color: "var(--ink-soft)", marginBottom: 6 }}>
-                      {b.service_name}
-                    </p>
-                  )}
-                  <p className="mono" style={{ fontSize: "0.84rem", fontWeight: 500 }}>
+                  {b.service_name && <p className="small-text muted-text">{b.service_name}</p>}
+                  <p className="mono small-text">
                     {t.bookings.pickup}: {formatDateTime(b.start_time)} → {t.bookings.returnAt}:{" "}
                     {formatDateTime(b.end_time)}
                   </p>
-                  <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 6 }}>
-                    <span
-                      style={{
-                        fontSize: "0.78rem",
-                        color: statusColor[b.status] || "var(--ink-soft)",
-                        fontWeight: 600,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em",
-                      }}
-                    >
-                      {statusText}
-                    </span>
+                  <div className="pill-row">
+                    <span className={`status-badge status-${b.status}`}>{statusText}</span>
                     {typeof b.total_price_cents === "number" && (
-                      <span className="mono" style={{ fontSize: "0.82rem", color: "var(--accent)", fontWeight: 600 }}>
-                        {formatPrice(b.total_price_cents)}
+                      <span className="mono small-text brand-accent">
+                        <strong>{formatPrice(b.total_price_cents)}</strong>
                       </span>
                     )}
                   </div>
                 </div>
                 {b.status === "confirmed" && (
                   <button
+                    type="button"
                     className="btn btn-outline btn-sm"
                     onClick={() => handleCancel(b.id)}
                     disabled={cancellingId === b.id}

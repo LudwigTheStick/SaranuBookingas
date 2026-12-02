@@ -52,7 +52,7 @@ export default function BusinessDetailPage() {
   const params = useParams();
   const businessId = params.id as string;
   const router = useRouter();
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const { lang, t } = useI18n();
 
   const [business, setBusiness] = useState<Business | null>(null);
@@ -116,7 +116,7 @@ export default function BusinessDetailPage() {
 
   async function handleBook() {
     if (!selectedService || !availability || !availability.available) return;
-    if (!token) {
+    if (!user) {
       router.push("/login");
       return;
     }
@@ -124,15 +124,12 @@ export default function BusinessDetailPage() {
     setBookingError("");
     setBookingSuccess(false);
     try {
-      await api.createBooking(
-        {
-          business_id: businessId,
-          service_id: selectedService.id,
-          start_time: availability.start_time,
-          end_time: availability.end_time,
-        },
-        token
-      );
+      await api.createBooking({
+        business_id: businessId,
+        service_id: selectedService.id,
+        start_time: availability.start_time,
+        end_time: availability.end_time,
+      });
       setBookingSuccess(true);
       const [updatedAvail, updatedRanges] = await Promise.all([
         api.checkRangeAvailability(businessId, startDate, endDate, pickupTime),
@@ -156,15 +153,15 @@ export default function BusinessDetailPage() {
 
   if (loading) {
     return (
-      <div className="container" style={{ padding: "72px 24px" }}>
-        <p style={{ color: "var(--ink-soft)" }}>{t.vehicle.loading}</p>
+      <div className="container loading-box">
+        <p className="muted-text">{t.vehicle.loading}</p>
       </div>
     );
   }
 
   if (!business) {
     return (
-      <div className="container" style={{ padding: "72px 24px" }}>
+      <div className="container loading-box">
         <p>{t.vehicle.notFound}</p>
       </div>
     );
@@ -174,114 +171,60 @@ export default function BusinessDetailPage() {
   const totalPriceCents = selectedService ? selectedService.price_cents * days : 0;
 
   return (
-    <div className="container-wide" style={{ padding: "40px 24px 110px" }}>
-      <Link
-        href="/"
-        className="mono"
-        style={{
-          display: "inline-block",
-          fontSize: "0.78rem",
-          color: "var(--ink-soft)",
-          textDecoration: "none",
-          marginBottom: 20,
-        }}
-      >
+    <div className="container-wide page-section">
+      <Link href="/" className="mono small-text muted-text nav-link">
         {t.vehicle.backToFleet}
       </Link>
 
-      <div style={{ marginBottom: 32, maxWidth: 760 }}>
+      <div className="vehicle-header">
         {business.category && <span className="eyebrow">{business.category}</span>}
-        <h1 style={{ fontSize: "clamp(2rem, 4vw, 3rem)", marginTop: 10, lineHeight: 1.05 }}>
-          {business.name}
-        </h1>
-        {business.address && (
-          <p className="mono" style={{ color: "var(--ink-soft)", marginTop: 10, fontSize: "0.85rem" }}>
-            {business.address}
-          </p>
-        )}
-        {business.description && (
-          <p style={{ marginTop: 16, maxWidth: 660, color: "var(--ink-soft)", fontSize: "1.02rem" }}>
-            {business.description}
-          </p>
-        )}
+        <h1 className="vehicle-title">{business.name}</h1>
+        {business.address && <p className="mono muted-text small-text">{business.address}</p>}
+        {business.description && <p className="hero-subtitle">{business.description}</p>}
       </div>
 
       {portfolio.length > 0 ? (
-        <div style={{ marginBottom: 56 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "baseline",
-              justifyContent: "space-between",
-              marginBottom: 18,
-            }}
-          >
-            <h2 style={{ fontSize: "1.25rem" }}>{t.vehicle.galleryTitle}</h2>
-            <span className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-faint)" }}>
+        <div className="dashboard-section">
+          <div className="section-header-row">
+            <h2>{t.vehicle.galleryTitle}</h2>
+            <span className="mono small-text faint-text">
               {t.vehicle.galleryCount(portfolio.length)}
             </span>
           </div>
           <PortfolioGallery images={portfolio} />
         </div>
       ) : (
-        <div
-          className="card"
-          style={{ padding: 32, marginBottom: 56, color: "var(--ink-faint)", textAlign: "center" }}
-        >
-          <span className="mono" style={{ fontSize: "0.78rem", letterSpacing: "0.1em" }}>
-            {t.vehicle.noPhotos}
-          </span>
+        <div className="card card-empty">
+          <span className="mono small-text faint-text">{t.vehicle.noPhotos}</span>
         </div>
       )}
 
-      <div className="vehicle-detail-grid">
+      <div className="vehicle-detail-grid dashboard-section">
         <div>
-          <h2 style={{ fontSize: "1.1rem", marginBottom: 16 }}>{t.vehicle.packagesTitle}</h2>
-          {services.length === 0 && (
-            <p style={{ color: "var(--ink-soft)" }}>{t.vehicle.noPackages}</p>
-          )}
+          <div className="section-header-row">
+            <h2>{t.vehicle.packagesTitle}</h2>
+          </div>
+          {services.length === 0 && <p className="muted-text">{t.vehicle.noPackages}</p>}
           <div className="card">
-            {services.map((s, i) => (
+            {services.map((s) => (
               <button
                 key={s.id}
+                type="button"
                 onClick={() => {
                   setSelectedService(s);
                   setBookingSuccess(false);
                 }}
-                style={{
-                  display: "flex",
-                  width: "100%",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 16,
-                  padding: "16px 20px",
-                  background: selectedService?.id === s.id ? "var(--accent-soft)" : "transparent",
-                  color: "inherit",
-                  border: "none",
-                  borderBottom: i < services.length - 1 ? "1px solid var(--line)" : "none",
-                  textAlign: "left",
-                }}
+                className={`package-btn${selectedService?.id === s.id ? " package-btn--selected" : ""}`}
               >
                 <div>
-                  <p style={{ fontWeight: 600 }}>{s.name}</p>
-                  {s.description && (
-                    <p
-                      style={{
-                        fontSize: "0.85rem",
-                        color: "var(--ink-soft)",
-                        marginTop: 4,
-                        maxWidth: 460,
-                      }}
-                    >
-                      {s.description}
-                    </p>
-                  )}
+                  <p>
+                    <strong>{s.name}</strong>
+                  </p>
+                  {s.description && <p className="small-text muted-text">{s.description}</p>}
                 </div>
-                <span className="mono" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-                  {formatPrice(s.price_cents)}{" "}
-                  <span style={{ fontSize: "0.75rem", color: "var(--ink-soft)", fontWeight: 400 }}>
-                    {t.vehicle.perDay}
-                  </span>
+                <span className="mono">
+                  <strong>{formatPrice(s.price_cents)}</strong>{" "}
+                  <span className="small-text muted-text">{t.vehicle.perDay}</span>
                 </span>
               </button>
             ))}
@@ -289,21 +232,12 @@ export default function BusinessDetailPage() {
         </div>
 
         <div>
-          <div
-            className="card"
-            style={{
-              padding: 24,
-              position: "sticky",
-              top: 88,
-              boxShadow: "var(--shadow-sm)",
-              background: "var(--canvas-2)",
-            }}
-          >
-            <h2 style={{ fontSize: "1.05rem", marginBottom: 16 }}>{t.vehicle.bookTitle}</h2>
+          <div className="card booking-sidebar">
+            <h2>{t.vehicle.bookTitle}</h2>
 
             {selectedService ? (
               <>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div className="grid-2 dashboard-section">
                   <div className="field">
                     <label htmlFor="pickup-date">{t.vehicle.pickupDate}</label>
                     <input
@@ -345,22 +279,12 @@ export default function BusinessDetailPage() {
                 </div>
 
                 {checking ? (
-                  <p style={{ color: "var(--ink-soft)", fontSize: "0.88rem", marginBottom: 14 }}>
-                    {t.vehicle.checkingDates}
-                  </p>
+                  <p className="muted-text small-text">{t.vehicle.checkingDates}</p>
                 ) : availability ? (
                   <div
-                    style={{
-                      padding: "10px 12px",
-                      borderRadius: "var(--radius)",
-                      border: `1px solid ${availability.available ? "var(--moss)" : "var(--danger)"}`,
-                      background: availability.available
-                        ? "rgba(130, 176, 106, 0.10)"
-                        : "rgba(224, 112, 93, 0.10)",
-                      color: availability.available ? "var(--moss)" : "var(--danger)",
-                      fontSize: "0.84rem",
-                      marginBottom: 16,
-                    }}
+                    className={`availability-badge ${
+                      availability.available ? "availability-badge--ok" : "availability-badge--err"
+                    }`}
                   >
                     {availability.available
                       ? t.vehicle.availableMsg
@@ -370,37 +294,20 @@ export default function BusinessDetailPage() {
                   </div>
                 ) : null}
 
-                <div
-                  style={{
-                    borderTop: "1px solid var(--line)",
-                    borderBottom: "1px solid var(--line)",
-                    padding: "12px 0",
-                    marginBottom: 16,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "baseline",
-                    gap: 12,
-                  }}
-                >
+                <div className="price-summary-row">
                   <div>
-                    <p style={{ fontSize: "0.85rem", color: "var(--ink-soft)" }}>
-                      {t.vehicle.totalLabel}
-                    </p>
-                    <p className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-faint)" }}>
+                    <p className="small-text muted-text">{t.vehicle.totalLabel}</p>
+                    <p className="mono small-text faint-text">
                       {t.vehicle.daysLabel(days)} × {formatPrice(selectedService.price_cents)}
                     </p>
                   </div>
-                  <span className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "var(--accent)" }}>
-                    {formatPrice(totalPriceCents)}
-                  </span>
+                  <span className="price-total">{formatPrice(totalPriceCents)}</span>
                 </div>
 
                 {bookedRanges.length > 0 && (
-                  <div style={{ marginBottom: 16 }}>
-                    <p className="eyebrow" style={{ marginBottom: 6 }}>
-                      {t.vehicle.bookedDatesTitle}
-                    </p>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <div className="field">
+                    <p className="eyebrow">{t.vehicle.bookedDatesTitle}</p>
+                    <div className="pill-row">
                       {bookedRanges.slice(0, 5).map((r, idx) => (
                         <span key={idx} className="tag">
                           {formatShortDate(r.start)} – {formatShortDate(r.end)}
@@ -410,38 +317,28 @@ export default function BusinessDetailPage() {
                   </div>
                 )}
 
-                {bookingError && (
-                  <p className="error-text" style={{ marginTop: 8 }}>
-                    {bookingError}
-                  </p>
-                )}
-                {bookingSuccess && (
-                  <p style={{ color: "var(--moss)", fontWeight: 600, fontSize: "0.9rem", marginTop: 8 }}>
-                    {t.vehicle.bookingSuccess}
-                  </p>
-                )}
+                {bookingError && <p className="error-text">{bookingError}</p>}
+                {bookingSuccess && <p className="success-text">{t.vehicle.bookingSuccess}</p>}
 
                 <button
+                  type="button"
                   className="btn btn-plum btn-block"
-                  style={{ marginTop: 8 }}
                   disabled={checking || !availability?.available || booking}
                   onClick={handleBook}
                 >
                   {booking
                     ? t.vehicle.bookingBtnBusy
-                    : !token
+                    : !user
                     ? t.vehicle.loginToBook
                     : t.vehicle.confirmBooking(formatPrice(totalPriceCents))}
                 </button>
 
                 {user?.role === "business_owner" && (
-                  <p style={{ fontSize: "0.78rem", color: "var(--ink-soft)", marginTop: 12 }}>
-                    {t.vehicle.ownerNotice}
-                  </p>
+                  <p className="field-hint">{t.vehicle.ownerNotice}</p>
                 )}
               </>
             ) : (
-              <p style={{ color: "var(--ink-soft)" }}>{t.vehicle.choosePackageFirst}</p>
+              <p className="muted-text">{t.vehicle.choosePackageFirst}</p>
             )}
           </div>
         </div>

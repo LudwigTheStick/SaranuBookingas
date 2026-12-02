@@ -39,101 +39,49 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
         {images.map((img, i) => (
           <button
             key={img.id}
+            type="button"
+            className="gallery-thumb-btn"
             onClick={() => setActiveIndex(i)}
-            style={{
-              display: "block",
-              width: "100%",
-              padding: 0,
-              border: "1px solid var(--line)",
-              borderRadius: "var(--radius-lg)",
-              overflow: "hidden",
-              cursor: "zoom-in",
-              background: "var(--canvas-2)",
-              lineHeight: 0,
-            }}
           >
             <img
               src={`${API_URL}${img.image_path}`}
               alt={img.caption || t.vehicle.photoAlt}
               loading="lazy"
-              style={{
-                width: "100%",
-                height: "auto",
-                display: "block",
-                filter: "saturate(0.95) brightness(0.9)",
-                transition: "filter 0.3s ease",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.filter = "saturate(1) brightness(1)")}
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.filter = "saturate(0.95) brightness(0.9)")
-              }
+              className="gallery-thumb-img"
             />
           </button>
         ))}
       </div>
 
       {active && (
-        <div
-          onClick={close}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(4,4,6,0.94)",
-            backdropFilter: "blur(4px)",
-            WebkitBackdropFilter: "blur(4px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 24,
-            zIndex: 50,
-            cursor: "zoom-out",
-          }}
-        >
+        <div onClick={close} className="lightbox-backdrop">
           {images.length > 1 && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 step(-1);
               }}
               aria-label={t.vehicle.prev}
-              style={lightboxArrow("left")}
+              className="lightbox-arrow lightbox-arrow--left"
             >
               ‹
             </button>
           )}
 
-          <div
-            style={{ maxWidth: "92vw", maxHeight: "92vh", textAlign: "center" }}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="lightbox-stage" onClick={(e) => e.stopPropagation()}>
             <img
               src={`${API_URL}${active.image_path}`}
               alt={active.caption || t.vehicle.photoAlt}
-              style={{
-                maxWidth: "100%",
-                maxHeight: "82vh",
-                borderRadius: "var(--radius-lg)",
-                boxShadow: "var(--shadow-lg)",
-              }}
+              className="lightbox-image"
             />
-            <div
-              className="mono"
-              style={{
-                color: "var(--ink-soft)",
-                marginTop: 14,
-                fontSize: "0.8rem",
-                display: "flex",
-                gap: 12,
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
+            <div className="lightbox-caption">
               <span>
                 {activeIndex! + 1} / {images.length}
               </span>
               {active.caption && (
                 <>
-                  <span style={{ color: "var(--line)" }}>·</span>
+                  <span>·</span>
                   <span>{active.caption}</span>
                 </>
               )}
@@ -142,12 +90,13 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
 
           {images.length > 1 && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 step(1);
               }}
               aria-label={t.vehicle.next}
-              style={lightboxArrow("right")}
+              className="lightbox-arrow lightbox-arrow--right"
             >
               ›
             </button>
@@ -156,25 +105,4 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
       )}
     </>
   );
-}
-
-function lightboxArrow(side: "left" | "right"): React.CSSProperties {
-  return {
-    position: "absolute",
-    [side]: 16,
-    top: "50%",
-    transform: "translateY(-50%)",
-    width: 48,
-    height: 48,
-    borderRadius: "50%",
-    border: "1px solid var(--line)",
-    background: "rgba(20,20,24,0.7)",
-    color: "var(--ink)",
-    fontSize: "1.6rem",
-    lineHeight: 1,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-  };
 }

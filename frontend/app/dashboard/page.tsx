@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   api,
@@ -20,7 +21,7 @@ function formatPrice(cents: number) {
 }
 
 export default function DashboardPage() {
-  const { token, user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { lang, t } = useI18n();
   const router = useRouter();
 
@@ -33,10 +34,11 @@ export default function DashboardPage() {
   const [portfolio, setPortfolio] = useState<PortfolioImage[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
-    if (!token || !user) {
+    if (!user) {
       router.push("/login");
       return;
     }
@@ -55,35 +57,38 @@ export default function DashboardPage() {
           setShowCreateForm(true);
         }
       })
+      .catch((err) => setPageError(err instanceof ApiError ? err.message : t.dashboard.createCarError))
       .finally(() => setLoading(false));
-  }, [token, user, authLoading, router]);
+  }, [user, authLoading, router, t.dashboard.createCarError]);
 
   useEffect(() => {
-    if (!selectedCarId || !token) return;
+    if (!selectedCarId) return;
     Promise.all([
       api.listServices(selectedCarId),
       api.listWorkingHours(selectedCarId),
       api.listPortfolio(selectedCarId),
-      api.listBusinessBookings(selectedCarId, token),
-    ]).then(([s, h, p, b]) => {
-      setServices(s);
-      setHours(h);
-      setPortfolio(p);
-      setBookings(b);
-    });
-  }, [selectedCarId, token]);
+      api.listBusinessBookings(selectedCarId),
+    ])
+      .then(([s, h, p, b]) => {
+        setServices(s);
+        setHours(h);
+        setPortfolio(p);
+        setBookings(b);
+      })
+      .catch((err) => setPageError(err instanceof ApiError ? err.message : t.dashboard.createCarError));
+  }, [selectedCarId, t.dashboard.createCarError]);
 
   if (authLoading || loading) {
     return (
-      <div className="container" style={{ padding: "72px 24px" }}>
-        <p style={{ color: "var(--ink-soft)" }}>{t.dashboard.loading}</p>
+      <div className="container loading-box">
+        <p className="muted-text">{t.dashboard.loading}</p>
       </div>
     );
   }
 
   const selectedCar = cars.find((c) => c.id === selectedCarId) || null;
 
-  async function handleCreated(newCar: Business) {
+  function handleCreated(newCar: Business) {
     const nextCars = [...cars, newCar];
     setCars(nextCars);
     setSelectedCarId(newCar.id);
@@ -91,53 +96,53 @@ export default function DashboardPage() {
   }
 
   async function handleDeleteCar(carId: string) {
-    if (!token) return;
     if (!window.confirm(t.dashboard.confirmDeleteCar)) return;
-    await api.deleteBusiness(carId, token);
-    const remaining = cars.filter((c) => c.id !== carId);
-    setCars(remaining);
-    if (remaining.length > 0) {
-      setSelectedCarId(remaining[0].id);
-    } else {
-      setSelectedCarId(null);
-      setShowCreateForm(true);
+    setPageError("");
+    try {
+      await api.deleteBusiness(carId);
+      const remaining = cars.filter((c) => c.id !== carId);
+      setCars(remaining);
+      if (remaining.length > 0) {
+        setSelectedCarId(remaining[0].id);
+      } else {
+        setSelectedCarId(null);
+        setShowCreateForm(true);
+      }
+    } catch (err) {
+      setPageError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
     }
   }
 
   return (
-    <div className="container" style={{ padding: "56px 24px 96px", maxWidth: 820 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 16,
-          marginBottom: 24,
-          flexWrap: "wrap",
-        }}
-      >
+    <div className="container-dashboard">
+      <div className="dashboard-top-row">
         <div>
-          <p className="eyebrow" style={{ marginBottom: 6 }}>
-            {t.dashboard.eyebrow}
-          </p>
-          <h1 style={{ fontSize: "1.8rem" }}>
+          <p className="eyebrow">{t.dashboard.eyebrow}</p>
+          <h1>
             {showCreateForm ? t.dashboard.createTitle : selectedCar?.name || t.dashboard.eyebrow}
           </h1>
         </div>
 
-        {cars.length > 0 && (
-          <button
-            type="button"
-            className={showCreateForm ? "btn btn-outline btn-sm" : "btn btn-plum btn-sm"}
-            onClick={() => setShowCreateForm((v) => !v)}
-          >
-            {showCreateForm ? t.dashboard.cancelNewBtn : t.dashboard.addCarBtn}
-          </button>
-        )}
+        <div className="dashboard-actions">
+          <Link href="/dashboard/report" className="btn btn-outline btn-sm">
+            {t.dashboard.reportLink}
+          </Link>
+          {cars.length > 0 && (
+            <button
+              type="button"
+              className={showCreateForm ? "btn btn-outline btn-sm" : "btn btn-plum btn-sm"}
+              onClick={() => setShowCreateForm((v) => !v)}
+            >
+              {showCreateForm ? t.dashboard.cancelNewBtn : t.dashboard.addCarBtn}
+            </button>
+          )}
+        </div>
       </div>
 
+      {pageError && <p className="error-text">{pageError}</p>}
+
       {cars.length > 0 && !showCreateForm && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 32 }}>
+        <div className="pill-row">
           {cars.map((car) => (
             <button
               key={car.id}
@@ -152,39 +157,33 @@ export default function DashboardPage() {
       )}
 
       {showCreateForm || !selectedCar ? (
-        <CreateVehicleForm token={token!} onCreated={handleCreated} />
+        <div className="dashboard-section">
+          <CreateVehicleForm onCreated={handleCreated} />
+        </div>
       ) : (
         <>
           <VehicleDetailsSection
             car={selectedCar}
-            token={token!}
             onUpdated={(updated) =>
               setCars((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
             }
             onDelete={() => handleDeleteCar(selectedCar.id)}
           />
-          <div style={{ height: 40 }} />
           <ServicesSection
             businessId={selectedCar.id}
-            token={token!}
             services={services}
             setServices={setServices}
           />
-          <div style={{ height: 40 }} />
           <PortfolioSection
             businessId={selectedCar.id}
-            token={token!}
             images={portfolio}
             setImages={setPortfolio}
           />
-          <div style={{ height: 40 }} />
           <HoursSection
             businessId={selectedCar.id}
-            token={token!}
             hours={hours}
             setHours={setHours}
           />
-          <div style={{ height: 40 }} />
           <VehicleBookingsSection bookings={bookings} lang={lang} />
         </>
       )}
@@ -192,13 +191,7 @@ export default function DashboardPage() {
   );
 }
 
-function CreateVehicleForm({
-  token,
-  onCreated,
-}: {
-  token: string;
-  onCreated: (b: Business) => void;
-}) {
+function CreateVehicleForm({ onCreated }: { onCreated: (b: Business) => void }) {
   const { t } = useI18n();
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Automatas · 7 vietos");
@@ -212,10 +205,12 @@ function CreateVehicleForm({
     setError("");
     setSubmitting(true);
     try {
-      const b = await api.createBusiness(
-        { name, category, address, description: description || undefined },
-        token
-      );
+      const b = await api.createBusiness({
+        name,
+        category,
+        address,
+        description: description || undefined,
+      });
       onCreated(b);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
@@ -225,48 +220,51 @@ function CreateVehicleForm({
   }
 
   return (
-    <div className="card" style={{ padding: 28, maxWidth: 560 }}>
-      <p className="eyebrow" style={{ marginBottom: 8 }}>
-        {t.dashboard.createEyebrow}
-      </p>
-      <p style={{ color: "var(--ink-soft)", marginBottom: 24, fontSize: "0.94rem" }}>
-        {t.dashboard.createSub}
-      </p>
+    <div className="card card-padded-lg">
+      <p className="eyebrow">{t.dashboard.createEyebrow}</p>
+      <p className="muted-text small-text">{t.dashboard.createSub}</p>
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="dashboard-section">
         <div className="field">
-          <label htmlFor="name">{t.dashboard.carName}</label>
+          <label htmlFor="create-car-name">{t.dashboard.carName}</label>
           <input
-            id="name"
+            id="create-car-name"
             required
+            minLength={2}
+            maxLength={120}
             placeholder={t.dashboard.carNamePlaceholder}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        <div className="field">
-          <label htmlFor="category">{t.dashboard.carCategory}</label>
-          <input
-            id="category"
-            placeholder={t.dashboard.carCategoryPlaceholder}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          />
+        <div className="grid-2">
+          <div className="field">
+            <label htmlFor="create-car-category">{t.dashboard.carCategory}</label>
+            <input
+              id="create-car-category"
+              maxLength={120}
+              placeholder={t.dashboard.carCategoryPlaceholder}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="create-car-address">{t.dashboard.carAddress}</label>
+            <input
+              id="create-car-address"
+              maxLength={200}
+              placeholder={t.dashboard.carAddressPlaceholder}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </div>
         </div>
         <div className="field">
-          <label htmlFor="address">{t.dashboard.carAddress}</label>
-          <input
-            id="address"
-            placeholder={t.dashboard.carAddressPlaceholder}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="description">{t.dashboard.carDescription}</label>
+          <label htmlFor="create-car-description">{t.dashboard.carDescription}</label>
           <textarea
-            id="description"
+            id="create-car-description"
             rows={3}
+            maxLength={2000}
             placeholder={t.dashboard.carDescriptionPlaceholder}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -283,12 +281,10 @@ function CreateVehicleForm({
 
 function VehicleDetailsSection({
   car,
-  token,
   onUpdated,
   onDelete,
 }: {
   car: Business;
-  token: string;
   onUpdated: (b: Business) => void;
   onDelete: () => void;
 }) {
@@ -299,6 +295,7 @@ function VehicleDetailsSection({
   const [description, setDescription] = useState(car.description || "");
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setName(car.name);
@@ -306,75 +303,86 @@ function VehicleDetailsSection({
     setAddress(car.address || "");
     setDescription(car.description || "");
     setSavedMsg(false);
+    setError("");
   }, [car]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setSavedMsg(false);
+    setError("");
     try {
-      const updated = await api.updateBusiness(
-        car.id,
-        { name, category, address, description },
-        token
-      );
+      const updated = await api.updateBusiness(car.id, {
+        name,
+        category,
+        address,
+        description,
+      });
       onUpdated(updated);
       setSavedMsg(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <section>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ fontSize: "1.1rem" }}>{t.dashboard.editDetailsTitle}</h2>
-        <button
-          type="button"
-          className="btn btn-outline btn-sm"
-          style={{ color: "var(--danger)", borderColor: "var(--danger)" }}
-          onClick={onDelete}
-        >
+    <section className="dashboard-section">
+      <div className="section-header-row">
+        <h2>{t.dashboard.editDetailsTitle}</h2>
+        <button type="button" className="btn btn-danger-outline btn-sm" onClick={onDelete}>
           {t.dashboard.deleteCar}
         </button>
       </div>
 
-      <form onSubmit={handleSave} className="card" style={{ padding: 20 }}>
+      <form onSubmit={handleSave} className="card card-padded">
         <div className="field">
-          <label>{t.dashboard.carName}</label>
-          <input required value={name} onChange={(e) => setName(e.target.value)} />
+          <label htmlFor="edit-car-name">{t.dashboard.carName}</label>
+          <input
+            id="edit-car-name"
+            required
+            minLength={2}
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <div className="grid-2">
           <div className="field">
-            <label>{t.dashboard.carCategory}</label>
-            <input value={category} onChange={(e) => setCategory(e.target.value)} />
+            <label htmlFor="edit-car-category">{t.dashboard.carCategory}</label>
+            <input
+              id="edit-car-category"
+              maxLength={120}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
           </div>
           <div className="field">
-            <label>{t.dashboard.carAddress}</label>
-            <input value={address} onChange={(e) => setAddress(e.target.value)} />
+            <label htmlFor="edit-car-address">{t.dashboard.carAddress}</label>
+            <input
+              id="edit-car-address"
+              maxLength={200}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
           </div>
         </div>
         <div className="field">
-          <label>{t.dashboard.carDescription}</label>
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <label htmlFor="edit-car-description">{t.dashboard.carDescription}</label>
+          <textarea
+            id="edit-car-description"
+            rows={3}
+            maxLength={2000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button className="btn btn-plum" type="submit" disabled={saving}>
-            {saving ? t.dashboard.saving : t.dashboard.saveChanges}
-          </button>
-          {savedMsg && (
-            <span className="mono" style={{ fontSize: "0.82rem", color: "var(--moss)" }}>
-              {t.dashboard.saved}
-            </span>
-          )}
-        </div>
+        {error && <p className="error-text">{error}</p>}
+        {savedMsg && <p className="success-text">{t.dashboard.saved}</p>}
+        <button className="btn btn-plum" type="submit" disabled={saving}>
+          {saving ? t.dashboard.saving : t.dashboard.saveChanges}
+        </button>
       </form>
     </section>
   );
@@ -382,12 +390,10 @@ function VehicleDetailsSection({
 
 function ServicesSection({
   businessId,
-  token,
   services,
   setServices,
 }: {
   businessId: string;
-  token: string;
   services: Service[];
   setServices: (s: Service[]) => void;
 }) {
@@ -398,23 +404,24 @@ function ServicesSection({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
       const priceCents = Math.round(parseFloat(price || "0") * 100);
-      const service = await api.addService(
-        businessId,
-        {
-          name,
-          description: description || undefined,
-          duration_minutes: 1440,
-          buffer_minutes: 0,
-          price_cents: priceCents,
-        },
-        token
-      );
+      const service = await api.addService(businessId, {
+        name,
+        description: description || undefined,
+        duration_minutes: 1440,
+        buffer_minutes: 0,
+        price_cents: priceCents,
+      });
       setServices([...services, service]);
       setName("");
       setDescription("");
@@ -426,71 +433,156 @@ function ServicesSection({
     }
   }
 
+  function startEdit(s: Service) {
+    setEditingId(s.id);
+    setEditName(s.name);
+    setEditDesc(s.description || "");
+    setEditPrice((s.price_cents / 100).toFixed(2));
+    setError("");
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, serviceId: string) {
+    e.preventDefault();
+    setError("");
+    try {
+      const priceCents = Math.round(parseFloat(editPrice || "0") * 100);
+      const updated = await api.updateService(businessId, serviceId, {
+        name: editName,
+        description: editDesc || null,
+        price_cents: priceCents,
+      });
+      setServices(services.map((s) => (s.id === serviceId ? updated : s)));
+      setEditingId(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
+    }
+  }
+
   async function handleDelete(serviceId: string) {
-    await api.deleteService(businessId, serviceId, token);
-    setServices(services.filter((s) => s.id !== serviceId));
+    if (!window.confirm(t.dashboard.confirmDeletePackage)) return;
+    setError("");
+    try {
+      await api.deleteService(businessId, serviceId);
+      setServices(services.filter((s) => s.id !== serviceId));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
+    }
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: "1.1rem", marginBottom: 16 }}>{t.dashboard.packagesTitle}</h2>
+    <section className="dashboard-section">
+      <div className="section-header-row">
+        <h2>{t.dashboard.packagesTitle}</h2>
+      </div>
 
       {services.length > 0 && (
-        <div className="card" style={{ marginBottom: 20 }}>
-          {services.map((s, i) => (
-            <div
-              key={s.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 16,
-                padding: "14px 18px",
-                borderBottom: i < services.length - 1 ? "1px solid var(--line)" : "none",
-              }}
-            >
-              <div>
-                <p style={{ fontWeight: 600 }}>{s.name}</p>
-                {s.description && (
-                  <p style={{ fontSize: "0.85rem", color: "var(--ink-soft)", marginTop: 2, maxWidth: 460 }}>
-                    {s.description}
+        <div className="card field">
+          {services.map((s) =>
+            editingId === s.id ? (
+              <form
+                key={s.id}
+                onSubmit={(e) => handleSaveEdit(e, s.id)}
+                className="card-padded"
+              >
+                <div className="grid-2-1">
+                  <div className="field">
+                    <label htmlFor={`edit-pkg-name-${s.id}`}>{t.dashboard.packageName}</label>
+                    <input
+                      id={`edit-pkg-name-${s.id}`}
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`edit-pkg-price-${s.id}`}>{t.dashboard.packagePrice}</label>
+                    <input
+                      id={`edit-pkg-price-${s.id}`}
+                      required
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={editPrice}
+                      onChange={(e) => setEditPrice(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor={`edit-pkg-desc-${s.id}`}>{t.dashboard.packageDesc}</label>
+                  <input
+                    id={`edit-pkg-desc-${s.id}`}
+                    maxLength={500}
+                    value={editDesc}
+                    onChange={(e) => setEditDesc(e.target.value)}
+                  />
+                </div>
+                <div className="dashboard-actions">
+                  <button type="submit" className="btn btn-plum btn-sm">
+                    {t.dashboard.savePackageBtn}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setEditingId(null)}
+                  >
+                    {t.dashboard.cancelNewBtn}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div key={s.id} className="list-row">
+                <div>
+                  <p>
+                    <strong>{s.name}</strong>
                   </p>
-                )}
+                  {s.description && <p className="small-text muted-text">{s.description}</p>}
+                </div>
+                <div className="dashboard-actions">
+                  <span className="mono">
+                    <strong>{formatPrice(s.price_cents)}</strong> {t.vehicle.perDay}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => startEdit(s)}
+                  >
+                    {t.dashboard.editPackageBtn}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline btn-sm"
+                    onClick={() => handleDelete(s.id)}
+                  >
+                    {t.dashboard.deletePackage}
+                  </button>
+                </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span className="mono" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-                  {formatPrice(s.price_cents)} {t.vehicle.perDay}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => handleDelete(s.id)}
-                >
-                  {t.dashboard.deletePackage}
-                </button>
-              </div>
-            </div>
-          ))}
+            )
+          )}
         </div>
       )}
 
-      <form onSubmit={handleAdd} className="card" style={{ padding: 20 }}>
-        <p className="eyebrow" style={{ marginBottom: 16 }}>
-          {t.dashboard.addPackageTitle}
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>{t.dashboard.packageName}</label>
+      <form onSubmit={handleAdd} className="card card-padded">
+        <p className="eyebrow">{t.dashboard.addPackageTitle}</p>
+        <div className="grid-2-1 dashboard-section">
+          <div className="field">
+            <label htmlFor="new-pkg-name">{t.dashboard.packageName}</label>
             <input
+              id="new-pkg-name"
               required
+              minLength={2}
+              maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t.dashboard.packageNamePlaceholder}
             />
           </div>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>{t.dashboard.packagePrice}</label>
+          <div className="field">
+            <label htmlFor="new-pkg-price">{t.dashboard.packagePrice}</label>
             <input
+              id="new-pkg-price"
               required
               type="number"
               min={0}
@@ -501,9 +593,11 @@ function ServicesSection({
             />
           </div>
         </div>
-        <div className="field" style={{ marginBottom: 12 }}>
-          <label>{t.dashboard.packageDesc}</label>
+        <div className="field">
+          <label htmlFor="new-pkg-desc">{t.dashboard.packageDesc}</label>
           <input
+            id="new-pkg-desc"
+            maxLength={500}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t.dashboard.packageDescPlaceholder}
@@ -520,12 +614,10 @@ function ServicesSection({
 
 function HoursSection({
   businessId,
-  token,
   hours,
   setHours,
 }: {
   businessId: string;
-  token: string;
   hours: WorkingHours[];
   setHours: (h: WorkingHours[]) => void;
 }) {
@@ -541,11 +633,11 @@ function HoursSection({
     setError("");
     setSubmitting(true);
     try {
-      const wh = await api.addWorkingHours(
-        businessId,
-        { day_of_week: parseInt(day, 10), open_time: `${open}:00`, close_time: `${close}:00` },
-        token
-      );
+      const wh = await api.addWorkingHours(businessId, {
+        day_of_week: parseInt(day, 10),
+        open_time: `${open}:00`,
+        close_time: `${close}:00`,
+      });
       setHours([...hours.filter((h) => h.day_of_week !== wh.day_of_week), wh]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
@@ -555,25 +647,19 @@ function HoursSection({
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: "1.1rem", marginBottom: 16 }}>{t.dashboard.hoursTitle}</h2>
+    <section className="dashboard-section">
+      <div className="section-header-row">
+        <h2>{t.dashboard.hoursTitle}</h2>
+      </div>
 
       {hours.length > 0 && (
-        <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card field">
           {hours
             .slice()
             .sort((a, b) => a.day_of_week - b.day_of_week)
-            .map((h, i) => (
-              <div
-                key={h.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  padding: "12px 18px",
-                  borderBottom: i < hours.length - 1 ? "1px solid var(--line)" : "none",
-                }}
-              >
-                <span style={{ fontWeight: 600 }}>{t.dashboard.days[h.day_of_week]}</span>
+            .map((h) => (
+              <div key={h.id} className="list-row">
+                <strong>{t.dashboard.days[h.day_of_week]}</strong>
                 <span className="mono">
                   {h.open_time.slice(0, 5)} – {h.close_time.slice(0, 5)}
                 </span>
@@ -582,14 +668,12 @@ function HoursSection({
         </div>
       )}
 
-      <form onSubmit={handleAdd} className="card" style={{ padding: 20 }}>
-        <p className="eyebrow" style={{ marginBottom: 16 }}>
-          {t.dashboard.addDayTitle}
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 12 }}>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>{t.dashboard.dayLabel}</label>
-            <select value={day} onChange={(e) => setDay(e.target.value)}>
+      <form onSubmit={handleAdd} className="card card-padded">
+        <p className="eyebrow">{t.dashboard.addDayTitle}</p>
+        <div className="grid-1-4-1-1 dashboard-section">
+          <div className="field">
+            <label htmlFor="hours-day">{t.dashboard.dayLabel}</label>
+            <select id="hours-day" value={day} onChange={(e) => setDay(e.target.value)}>
               {t.dashboard.days.map((d, i) => (
                 <option key={d} value={i}>
                   {d}
@@ -597,13 +681,23 @@ function HoursSection({
               ))}
             </select>
           </div>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>{t.dashboard.opensLabel}</label>
-            <input type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
+          <div className="field">
+            <label htmlFor="hours-open">{t.dashboard.opensLabel}</label>
+            <input
+              id="hours-open"
+              type="time"
+              value={open}
+              onChange={(e) => setOpen(e.target.value)}
+            />
           </div>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>{t.dashboard.closesLabel}</label>
-            <input type="time" value={close} onChange={(e) => setClose(e.target.value)} />
+          <div className="field">
+            <label htmlFor="hours-close">{t.dashboard.closesLabel}</label>
+            <input
+              id="hours-close"
+              type="time"
+              value={close}
+              onChange={(e) => setClose(e.target.value)}
+            />
           </div>
         </div>
         {error && <p className="error-text">{error}</p>}
@@ -617,12 +711,10 @@ function HoursSection({
 
 function PortfolioSection({
   businessId,
-  token,
   images,
   setImages,
 }: {
   businessId: string;
-  token: string;
   images: PortfolioImage[];
   setImages: (images: PortfolioImage[]) => void;
 }) {
@@ -639,7 +731,7 @@ function PortfolioSection({
     setError("");
     setUploading(true);
     try {
-      const image = await api.uploadPortfolioImage(businessId, file, caption, token);
+      const image = await api.uploadPortfolioImage(businessId, file, caption);
       setImages([...images, image]);
       setFile(null);
       setCaption("");
@@ -652,8 +744,10 @@ function PortfolioSection({
   }
 
   async function handleDelete(imageId: string) {
+    if (!window.confirm(t.dashboard.confirmDeletePhoto)) return;
+    setError("");
     try {
-      await api.deletePortfolioImage(businessId, imageId, token);
+      await api.deletePortfolioImage(businessId, imageId);
       setImages(images.filter((img) => img.id !== imageId));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.dashboard.createCarError);
@@ -661,42 +755,25 @@ function PortfolioSection({
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: "1.1rem", marginBottom: 16 }}>{t.dashboard.photosTitle}</h2>
+    <section className="dashboard-section">
+      <div className="section-header-row">
+        <h2>{t.dashboard.photosTitle}</h2>
+      </div>
 
       {images.length > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
-            gap: 8,
-            marginBottom: 20,
-          }}
-        >
+        <div className="photo-grid">
           {images.map((img) => (
-            <div key={img.id} style={{ position: "relative", aspectRatio: "1 / 1" }}>
+            <div key={img.id} className="photo-thumb-wrap">
               <img
                 src={`${API_URL}${img.image_path}`}
                 alt={img.caption || t.vehicle.photoAlt}
-                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8, display: "block" }}
+                className="photo-thumb-img"
               />
               <button
                 type="button"
                 onClick={() => handleDelete(img.id)}
-                title={t.dashboard.deletePackage}
-                style={{
-                  position: "absolute",
-                  top: 6,
-                  right: 6,
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  border: "none",
-                  background: "rgba(20,16,18,0.75)",
-                  color: "#fff",
-                  cursor: "pointer",
-                  lineHeight: 1,
-                }}
+                aria-label={t.dashboard.deletePackage}
+                className="photo-remove-btn"
               >
                 ×
               </button>
@@ -705,11 +782,9 @@ function PortfolioSection({
         </div>
       )}
 
-      <form onSubmit={handleUpload} className="card" style={{ padding: 20 }}>
-        <p className="eyebrow" style={{ marginBottom: 16 }}>
-          {t.dashboard.addPhotoTitle}
-        </p>
-        <div className="field" style={{ marginBottom: 12 }}>
+      <form onSubmit={handleUpload} className="card card-padded">
+        <p className="eyebrow">{t.dashboard.addPhotoTitle}</p>
+        <div className="field dashboard-section">
           <label htmlFor="portfolio-file">{t.dashboard.imageFile}</label>
           <input
             key={fileInputKey}
@@ -719,10 +794,11 @@ function PortfolioSection({
             onChange={(e) => setFile(e.target.files?.[0] || null)}
           />
         </div>
-        <div className="field" style={{ marginBottom: 12 }}>
+        <div className="field">
           <label htmlFor="caption">{t.dashboard.captionLabel}</label>
           <input
             id="caption"
+            maxLength={200}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
             placeholder={t.dashboard.captionPlaceholder}
@@ -750,45 +826,34 @@ function VehicleBookingsSection({ bookings, lang }: { bookings: Booking[]; lang:
   }
 
   return (
-    <section>
-      <h2 style={{ fontSize: "1.1rem", marginBottom: 16 }}>{t.dashboard.vehicleBookingsTitle}</h2>
+    <section className="dashboard-section">
+      <div className="section-header-row">
+        <h2>{t.dashboard.vehicleBookingsTitle}</h2>
+      </div>
       {bookings.length === 0 ? (
-        <div className="card" style={{ padding: 20 }}>
-          <p style={{ color: "var(--ink-soft)", fontSize: "0.9rem" }}>{t.dashboard.noVehicleBookings}</p>
+        <div className="card card-padded">
+          <p className="muted-text small-text">{t.dashboard.noVehicleBookings}</p>
         </div>
       ) : (
         <div className="card">
-          {bookings.map((b, i) => {
+          {bookings.map((b) => {
             const statusText =
               t.bookings.statuses[b.status as keyof typeof t.bookings.statuses] || b.status;
             return (
-              <div
-                key={b.id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  padding: "14px 18px",
-                  borderBottom: i < bookings.length - 1 ? "1px solid var(--line)" : "none",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div key={b.id} className="list-row">
                 <div>
-                  <p className="mono" style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-                    {formatDateTime(b.start_time)} → {formatDateTime(b.end_time)}
+                  <p className="mono small-text">
+                    <strong>
+                      {formatDateTime(b.start_time)} → {formatDateTime(b.end_time)}
+                    </strong>
                   </p>
-                  {b.service_name && (
-                    <p style={{ fontSize: "0.82rem", color: "var(--ink-soft)", marginTop: 2 }}>
-                      {b.service_name}
-                    </p>
-                  )}
+                  {b.service_name && <p className="small-text muted-text">{b.service_name}</p>}
                 </div>
-                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                <div className="dashboard-actions">
                   <span className="tag">{statusText}</span>
                   {typeof b.total_price_cents === "number" && (
-                    <span className="mono" style={{ fontWeight: 600, color: "var(--accent)" }}>
-                      {formatPrice(b.total_price_cents)}
+                    <span className="mono brand-accent">
+                      <strong>{formatPrice(b.total_price_cents)}</strong>
                     </span>
                   )}
                 </div>

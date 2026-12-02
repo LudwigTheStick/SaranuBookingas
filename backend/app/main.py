@@ -1,7 +1,9 @@
+import logging
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import Base, SessionLocal, engine
@@ -9,9 +11,8 @@ from app import models  # noqa: F401 - ensures models are registered before crea
 from app.routers import auth, businesses, availability, bookings
 from app.seed import seed_demo_fleet
 
-# For MVP speed, tables are created directly from models on startup.
-# Once you have real data, switch to Alembic migrations (see alembic/ folder)
-# instead of relying on create_all.
+logger = logging.getLogger("sharanrent")
+
 Base.metadata.create_all(bind=engine)
 
 os.makedirs("uploads", exist_ok=True)
@@ -19,11 +20,8 @@ os.makedirs("uploads", exist_ok=True)
 with SessionLocal() as db:
     seed_demo_fleet(db)
 
-app = FastAPI(title="SharanRent API", version="0.2.0")
+app = FastAPI(title="SharanRent API", version="0.3.0")
 
-# Dev-friendly CORS: allow the local frontend origins. Tighten this to your
-# actual deployed frontend domain(s) before going to production — "*" or a
-# broad allow-list is fine for local dev, not for prod.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -34,6 +32,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. Please try again later."},
+    )
+
 
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 

@@ -33,21 +33,20 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="container" style={{ maxWidth: 440, padding: "72px 24px" }}>
-      <p className="eyebrow" style={{ marginBottom: 8 }}>
-        {t.auth.newHere}
-      </p>
-      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>{t.auth.registerTitle}</h1>
+    <div className="container-narrow">
+      <p className="eyebrow">{t.auth.newHere}</p>
+      <div className="section-header-row">
+        <h1>{t.auth.registerTitle}</h1>
+      </div>
 
       <form onSubmit={handleSubmit}>
-        <div className="field">
-          <label>{t.auth.roleLabel}</label>
-          <div style={{ display: "flex", gap: 8 }}>
+        <div className="field" role="group" aria-label={t.auth.roleLabel}>
+          <span className="eyebrow">{t.auth.roleLabel}</span>
+          <div className="grid-2">
             <button
               type="button"
               onClick={() => setRole("customer")}
               className={role === "customer" ? "btn btn-plum" : "btn btn-outline"}
-              style={{ flex: 1 }}
             >
               {t.auth.roleCustomer}
             </button>
@@ -55,7 +54,6 @@ export default function RegisterPage() {
               type="button"
               onClick={() => setRole("business_owner")}
               className={role === "business_owner" ? "btn btn-plum" : "btn btn-outline"}
-              style={{ flex: 1 }}
             >
               {t.auth.roleOwner}
             </button>
@@ -64,11 +62,24 @@ export default function RegisterPage() {
 
         <div className="field">
           <label htmlFor="fullName">{t.auth.fullName}</label>
-          <input id="fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <input
+            id="fullName"
+            required
+            minLength={2}
+            maxLength={120}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+          />
         </div>
         <div className="field">
           <label htmlFor="email">{t.auth.email}</label>
-          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input
+            id="email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </div>
         <div className="field">
           <label htmlFor="password">{t.auth.password}</label>
@@ -77,9 +88,11 @@ export default function RegisterPage() {
             type="password"
             required
             minLength={8}
+            maxLength={128}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <span className="field-hint">{t.auth.passwordHint}</span>
         </div>
         {error && <p className="error-text">{error}</p>}
         <button className="btn btn-plum btn-block" type="submit" disabled={submitting}>
@@ -87,9 +100,9 @@ export default function RegisterPage() {
         </button>
       </form>
 
-      <p style={{ marginTop: 24, fontSize: "0.9rem", color: "var(--ink-soft)" }}>
+      <p className="dashboard-section small-text muted-text">
         {t.auth.hasAccount}{" "}
-        <Link href="/login" style={{ color: "var(--plum)", fontWeight: 600 }}>
+        <Link href="/login" className="accent-link">
           {t.auth.loginLink}
         </Link>
       </p>

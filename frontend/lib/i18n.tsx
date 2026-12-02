@@ -1,10 +1,12 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { getCookie } from "./api";
 
 export type Lang = "lt" | "en";
 
-const LANG_KEY = "sharanrent_lang";
+const LANG_COOKIE_NAME = "sharanrent_lang";
+const LANG_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 export const translations = {
   lt: {
@@ -12,9 +14,20 @@ export const translations = {
       browse: "Automobiliai",
       myBookings: "Mano rezervacijos",
       dashboard: "Autoparkas",
+      report: "Ataskaita",
       logout: "Atsijungti",
       login: "Prisijungti",
       signup: "Registruotis",
+    },
+    footer: {
+      brandDesc: "VW Sharan 7 vietų automobilių nuomos informacinė sistema.",
+      authorsLabel: "Komanda:",
+      authorsValue: "Matas Jasiūnas ir komandos narys",
+      emailLabel: "El. paštas:",
+      emailValue: "kontaktai@sharanrent.lt",
+      cookieNote:
+        "Slapukai: sesijos saugumui (HttpOnly) ir kalbos pasirinkimui įsiminti (30 d., be jautrių duomenų).",
+      year: "© 2026 SharanRent",
     },
     home: {
       eyebrow: "Nr. 001 — VW Sharan autoparkas",
@@ -22,8 +35,14 @@ export const translations = {
       headlineSub: "Išsirinkite automobilį ir rezervuokite internetu.",
       subtitle:
         "Peržiūrėkite mūsų autoparko VW Sharan automobilių nuotraukas, komplektacijas ir laisvas datas. Jokio skambinimo ar laukimo — rezervuokite iš karto.",
-      searchPlaceholder: "Ieškoti pagal miestą, pavadinimą ar komplektaciją…",
-      searchBtn: "Ieškoti",
+      searchLabel: "Paieška",
+      searchPlaceholder: "Miestas, modelis ar komplektacija…",
+      maxPriceLabel: "Maks. paros kaina (€)",
+      maxPricePlaceholder: "pvz. 60",
+      filterStartLabel: "Paėmimas nuo",
+      filterEndLabel: "Grąžinimas iki",
+      searchBtn: "Filtruoti",
+      clearBtn: "Išvalyti",
       filterAll: "Visi",
       filterAuto: "Automatas",
       filterManual: "Mechaninė",
@@ -83,6 +102,8 @@ export const translations = {
       returnAt: "Grąžinimas",
       cancel: "Atšaukti",
       cancelling: "Atšaukiama…",
+      confirmCancel: "Ar tikrai norite atšaukti šią rezervaciją?",
+      cancelError: "Nepavyko atšaukti rezervacijos.",
       statuses: {
         confirmed: "Patvirtinta",
         pending: "Laukiama",
@@ -96,6 +117,7 @@ export const translations = {
       loginTitle: "Prisijungti",
       email: "El. paštas",
       password: "Slaptažodis",
+      passwordHint: "Mažiausiai 8 simboliai.",
       loggingIn: "Jungiamasi…",
       loginBtn: "Prisijungti",
       noAccount: "Dar neturite paskyros?",
@@ -115,6 +137,7 @@ export const translations = {
     dashboard: {
       loading: "Kraunama…",
       eyebrow: "Autoparko valdymas",
+      reportLink: "Spausdinama ataskaita →",
       addCarBtn: "+ Pridėti VW Sharan",
       cancelNewBtn: "Atšaukti",
       createEyebrow: "Naujas automobilis",
@@ -131,7 +154,7 @@ export const translations = {
       carDescriptionPlaceholder: "Kuro sąnaudos, įranga, salono būklė, kelionių sąlygos…",
       creatingCar: "Saugoma…",
       createCarSubmit: "Pridėti automobilį",
-      createCarError: "Nepavyko pridėti automobilio.",
+      createCarError: "Nepavyko išsaugoti duomenų.",
       editDetailsTitle: "Automobilio informacija",
       saveChanges: "Išsaugoti pakeitimus",
       saving: "Saugoma…",
@@ -147,8 +170,12 @@ export const translations = {
       packagePrice: "Paros kaina (€)",
       packagePricePlaceholder: "55.00",
       addPackageBtn: "Pridėti tarifą",
+      editPackageBtn: "Redaguoti",
+      savePackageBtn: "Išsaugoti",
       adding: "Pridedama…",
       deletePackage: "Šalinti",
+      confirmDeletePackage: "Ar tikrai norite ištrinti šį nuomos tarifą?",
+      confirmDeletePhoto: "Ar tikrai norite ištrinti šią nuotrauką?",
       hoursTitle: "Paėmimo ir grąžinimo valandos",
       addDayTitle: "Keisti dienos darbo laiką",
       dayLabel: "Savaitės diena",
@@ -166,15 +193,53 @@ export const translations = {
       noVehicleBookings: "Šiam automobiliui kol kas nėra rezervacijų.",
       days: ["Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis", "Sekmadienis"],
     },
+    report: {
+      backToDashboard: "← Grįžti į autoparko skydelį",
+      eyebrow: "Autoparko suvestinė",
+      title: "VW Sharan nuomos ataskaita",
+      printBtn: "Spausdinti ataskaitą",
+      generatedAt: "Sugeneruota:",
+      kpiVehicles: "Automobiliai",
+      kpiConfirmed: "Patvirtintos rezervacijos",
+      kpiDays: "Išnuomotos paros",
+      kpiRevenue: "Apskaičiuotos pajamos",
+      kpiAvgRate: "Vid. paros tarifas",
+      vehiclesTableTitle: "Autoparko automobilių suvestinė",
+      colVehicle: "Automobilis",
+      colLocation: "Vieta",
+      colMinRate: "Min. tarifas",
+      colBookings: "Rezervacijos",
+      colDays: "Paros",
+      colRevenue: "Pajamos",
+      bookingsTableTitle: "Visų rezervacijų žurnalas",
+      colPackage: "Tarifas",
+      colCustomer: "Klientas",
+      colPeriod: "Laikotarpis",
+      colStatus: "Būsena",
+      colTotal: "Suma",
+      noBookings: "Rezervacijų įrašų nėra.",
+      totalRow: "Iš viso",
+    },
   },
   en: {
     nav: {
       browse: "Fleet",
       myBookings: "My bookings",
       dashboard: "Fleet admin",
+      report: "Report",
       logout: "Log out",
       login: "Log in",
       signup: "Sign up",
+    },
+    footer: {
+      brandDesc: "VW Sharan 7-seat vehicle rental management & booking system.",
+      authorsLabel: "Team:",
+      authorsValue: "Matas Jasiūnas & team member",
+      emailLabel: "Contact:",
+      emailValue: "kontaktai@sharanrent.lt",
+      cookieNote:
+        "Cookies: session security (HttpOnly) and language preference (30 days, non-sensitive).",
+      year: "© 2026 SharanRent",
     },
     home: {
       eyebrow: "No. 001 — VW Sharan fleet ledger",
@@ -182,8 +247,14 @@ export const translations = {
       headlineSub: "Pick your vehicle and book dates on the spot.",
       subtitle:
         "Browse real photos, specs, and open dates across our VW Sharan fleet. No calls, no waiting for a callback.",
-      searchPlaceholder: "Search by city, model, or spec…",
-      searchBtn: "Search",
+      searchLabel: "Search",
+      searchPlaceholder: "City, model, or spec…",
+      maxPriceLabel: "Max daily rate (€)",
+      maxPricePlaceholder: "e.g. 60",
+      filterStartLabel: "Pickup from",
+      filterEndLabel: "Return until",
+      searchBtn: "Filter",
+      clearBtn: "Clear",
       filterAll: "All",
       filterAuto: "Automatic",
       filterManual: "Manual",
@@ -242,6 +313,8 @@ export const translations = {
       returnAt: "Return",
       cancel: "Cancel",
       cancelling: "Cancelling…",
+      confirmCancel: "Are you sure you want to cancel this booking?",
+      cancelError: "Couldn't cancel the booking.",
       statuses: {
         confirmed: "Confirmed",
         pending: "Pending",
@@ -255,6 +328,7 @@ export const translations = {
       loginTitle: "Log in",
       email: "Email",
       password: "Password",
+      passwordHint: "At least 8 characters.",
       loggingIn: "Logging in…",
       loginBtn: "Log in",
       noAccount: "No account yet?",
@@ -274,6 +348,7 @@ export const translations = {
     dashboard: {
       loading: "Loading…",
       eyebrow: "Fleet management",
+      reportLink: "Printable report →",
       addCarBtn: "+ Add VW Sharan",
       cancelNewBtn: "Cancel",
       createEyebrow: "New vehicle",
@@ -290,7 +365,7 @@ export const translations = {
       carDescriptionPlaceholder: "Fuel economy, equipment, interior condition, travel terms…",
       creatingCar: "Creating…",
       createCarSubmit: "Add vehicle",
-      createCarError: "Couldn't create the vehicle.",
+      createCarError: "Couldn't save changes.",
       editDetailsTitle: "Vehicle details",
       saveChanges: "Save changes",
       saving: "Saving…",
@@ -306,8 +381,12 @@ export const translations = {
       packagePrice: "Daily rate (€)",
       packagePricePlaceholder: "55.00",
       addPackageBtn: "Add package",
+      editPackageBtn: "Edit",
+      savePackageBtn: "Save",
       adding: "Adding…",
       deletePackage: "Remove",
+      confirmDeletePackage: "Are you sure you want to delete this rental package?",
+      confirmDeletePhoto: "Are you sure you want to delete this photo?",
       hoursTitle: "Pickup & return hours",
       addDayTitle: "Update day hours",
       dayLabel: "Day",
@@ -324,6 +403,33 @@ export const translations = {
       vehicleBookingsTitle: "Bookings for this vehicle",
       noVehicleBookings: "No bookings for this vehicle yet.",
       days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    },
+    report: {
+      backToDashboard: "← Back to fleet admin",
+      eyebrow: "Fleet summary",
+      title: "VW Sharan Rental Report",
+      printBtn: "Print report",
+      generatedAt: "Generated:",
+      kpiVehicles: "Vehicles",
+      kpiConfirmed: "Confirmed bookings",
+      kpiDays: "Booked days",
+      kpiRevenue: "Calculated revenue",
+      kpiAvgRate: "Avg. daily rate",
+      vehiclesTableTitle: "Fleet vehicles breakdown",
+      colVehicle: "Vehicle",
+      colLocation: "Location",
+      colMinRate: "Min rate",
+      colBookings: "Bookings",
+      colDays: "Days",
+      colRevenue: "Revenue",
+      bookingsTableTitle: "Bookings ledger",
+      colPackage: "Package",
+      colCustomer: "Customer",
+      colPeriod: "Period",
+      colStatus: "Status",
+      colTotal: "Total",
+      noBookings: "No booking records yet.",
+      totalRow: "Total",
     },
   },
 } as const;
@@ -342,10 +448,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>("lt");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(LANG_KEY);
-    if (stored === "lt" || stored === "en") {
-      setLangState(stored);
-      document.documentElement.lang = stored;
+    const cookieVal = getCookie(LANG_COOKIE_NAME);
+    if (cookieVal === "lt" || cookieVal === "en") {
+      setLangState(cookieVal);
+      document.documentElement.lang = cookieVal;
     } else {
       document.documentElement.lang = "lt";
     }
@@ -353,7 +459,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   function setLang(next: Lang) {
     setLangState(next);
-    window.localStorage.setItem(LANG_KEY, next);
+    document.cookie = `${LANG_COOKIE_NAME}=${encodeURIComponent(next)}; path=/; max-age=${LANG_COOKIE_MAX_AGE}; SameSite=Lax`;
     document.documentElement.lang = next;
   }
 

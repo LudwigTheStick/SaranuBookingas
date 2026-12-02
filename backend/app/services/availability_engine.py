@@ -1,4 +1,4 @@
-from datetime import date as date_type, datetime, time as time_type, timedelta
+from datetime import date as date_type, datetime, time as time_type, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
@@ -131,7 +131,7 @@ def check_range_availability(
 
 def get_booked_ranges(db: Session, business_id: str) -> list[dict]:
     """Returns upcoming active booking intervals for a vehicle."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     rows = (
         db.query(Booking)
         .filter(

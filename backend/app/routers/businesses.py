@@ -1,10 +1,11 @@
 import os
 import uuid
-from datetime import time as time_type
+from datetime import date as date_type, datetime, time as time_type, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -19,8 +20,12 @@ from app.schemas.business import (
     BusinessOut,
     BusinessUpdate,
     PortfolioImageOut,
+    ReportBookingOut,
+    ReportSummaryOut,
+    ReportVehicleOut,
     ServiceCreate,
     ServiceOut,
+    ServiceUpdate,
     WorkingHoursCreate,
     WorkingHoursOut,
 )
@@ -37,6 +42,16 @@ PORTFOLIO_IMAGE_EXTENSIONS = {
 }
 
 
+def _has_valid_image_signature(contents: bytes, content_type: str) -> bool:
+    if content_type == "image/jpeg":
+        return contents.startswith(b"\xff\xd8\xff")
+    if content_type == "image/png":
+        return contents.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/webp":
+        return len(contents) >= 12 and contents[:4] == b"RIFF" and contents[8:12] == b"WEBP"
+    return False
+
+
 def _create_default_working_hours(db: Session, business_id: str) -> None:
     """Every newly listed VW Sharan is available Mon-Sun 08:00-20:00 by default."""
     for day in range(7):
@@ -48,6 +63,12 @@ def _create_default_working_hours(db: Session, business_id: str) -> None:
                 close_time=time_type(20, 0),
             )
         )
+
+
+def _booking_days(start_time: datetime, end_time: datetime) -> int:
+    if end_time <= start_time:
+        return 1
+    return max(1, (end_time.date() - start_time.date()).days)
 
 
 @router.post("", response_model=BusinessOut, status_code=status.HTTP_201_CREATED)
@@ -67,12 +88,20 @@ def create_business(
 
 @router.get("", response_model=list[BusinessOut])
 def list_businesses(
-    category: Optional[str] = Query(None),
-    q: Optional[str] = Query(None),
+    category: Optional[str] = Query(None, max_length=120),
+    q: Optional[str] = Query(None, max_length=120),
+    max_price_eur: Optional[float] = Query(None, ge=0, le=10000),
+    start_date: Optional[date_type] = Query(None),
+    end_date: Optional[date_type] = Query(None),
     db: Session = Depends(get_db),
 ):
+    """
+    Combined multi-table vehicle search across `businesses`, `services` (daily rate),
+    and `bookings` (availability for selected dates).
+    """
     query = db.query(Business)
-    if category:
+
+    if category and category.strip():
         pattern = f"%{category.strip()}%"
         query = query.filter(
             or_(
@@ -81,7 +110,8 @@ def list_businesses(
                 Business.name.ilike(pattern),
             )
         )
-    if q:
+
+    if q and q.strip():
         q_pattern = f"%{q.strip()}%"
         query = query.filter(
             or_(
@@ -91,7 +121,150 @@ def list_businesses(
                 Business.description.ilike(q_pattern),
             )
         )
+
+    if max_price_eur is not None:
+        max_cents = int(round(max_price_eur * 100))
+        query = query.filter(Business.services.any(Service.price_cents <= max_cents))
+
+    if start_date is not None:
+        effective_end = end_date if (end_date is not None and end_date >= start_date) else start_date
+        tz = ZoneInfo("Europe/Vilnius")
+        start_dt = datetime.combine(start_date, time_type(10, 0), tzinfo=tz)
+        if effective_end == start_date:
+            end_dt = datetime.combine(start_date, time_type(20, 0), tzinfo=tz)
+        else:
+            end_dt = datetime.combine(effective_end, time_type(10, 0), tzinfo=tz)
+
+        query = query.filter(
+            ~Business.bookings.any(
+                and_(
+                    Booking.status.in_(["pending", "confirmed"]),
+                    Booking.start_time < end_dt,
+                    Booking.end_time > start_dt,
+                )
+            )
+        )
+
     return query.all()
+
+
+@router.get("/report/summary", response_model=ReportSummaryOut)
+def fleet_report_summary(
+    db: Session = Depends(get_db),
+    owner: User = Depends(get_current_business_owner),
+):
+    """
+    Aggregated fleet report computed from `businesses`, `services`, `portfolio_images`,
+    `bookings`, and `users` for printable summary views.
+    """
+    vehicles = db.query(Business).filter(Business.owner_id == owner.id).all()
+    vehicle_ids = [v.id for v in vehicles]
+
+    all_services = (
+        db.query(Service).filter(Service.business_id.in_(vehicle_ids)).all() if vehicle_ids else []
+    )
+    all_photos = (
+        db.query(PortfolioImage).filter(PortfolioImage.business_id.in_(vehicle_ids)).all()
+        if vehicle_ids
+        else []
+    )
+    all_bookings = (
+        db.query(Booking)
+        .filter(Booking.business_id.in_(vehicle_ids))
+        .order_by(Booking.start_time.desc())
+        .all()
+        if vehicle_ids
+        else []
+    )
+    customer_ids = list({b.customer_id for b in all_bookings})
+    customers = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(customer_ids)).all()}
+        if customer_ids
+        else {}
+    )
+    services_by_id = {s.id: s for s in all_services}
+
+    vehicle_reports: list[ReportVehicleOut] = []
+    booking_reports: list[ReportBookingOut] = []
+    total_confirmed = 0
+    total_cancelled = 0
+    total_booked_days = 0
+    total_revenue_cents = 0
+
+    for v in vehicles:
+        v_services = [s for s in all_services if s.business_id == v.id]
+        v_photos = [p for p in all_photos if p.business_id == v.id]
+        v_bookings = [b for b in all_bookings if b.business_id == v.id]
+        v_confirmed = 0
+        v_days = 0
+        v_revenue = 0
+
+        for b in v_bookings:
+            svc = services_by_id.get(b.service_id)
+            days = _booking_days(b.start_time, b.end_time)
+            price = svc.price_cents * days if svc else 0
+
+            if b.status in ("confirmed", "completed"):
+                v_confirmed += 1
+                v_days += days
+                v_revenue += price
+                total_confirmed += 1
+                total_booked_days += days
+                total_revenue_cents += price
+            elif b.status == "cancelled":
+                total_cancelled += 1
+
+            cust = customers.get(b.customer_id)
+            booking_reports.append(
+                ReportBookingOut(
+                    id=b.id,
+                    vehicle_name=v.name,
+                    package_name=svc.name if svc else "—",
+                    customer_name=cust.full_name if cust else "—",
+                    start_time=b.start_time,
+                    end_time=b.end_time,
+                    days=days,
+                    status=b.status,
+                    total_price_cents=price,
+                )
+            )
+
+        min_rate = min((s.price_cents for s in v_services), default=None)
+        vehicle_reports.append(
+            ReportVehicleOut(
+                id=v.id,
+                name=v.name,
+                category=v.category,
+                address=v.address,
+                packages_count=len(v_services),
+                photos_count=len(v_photos),
+                min_daily_rate_cents=min_rate,
+                bookings_count=len(v_bookings),
+                confirmed_bookings_count=v_confirmed,
+                booked_days=v_days,
+                revenue_cents=v_revenue,
+            )
+        )
+
+    booking_reports.sort(key=lambda r: r.start_time, reverse=True)
+    avg_rate = (
+        int(round(sum(s.price_cents for s in all_services) / len(all_services)))
+        if all_services
+        else 0
+    )
+
+    return ReportSummaryOut(
+        generated_at=datetime.now(timezone.utc),
+        total_vehicles=len(vehicles),
+        total_bookings=len(all_bookings),
+        confirmed_bookings=total_confirmed,
+        cancelled_bookings=total_cancelled,
+        total_booked_days=total_booked_days,
+        total_revenue_cents=total_revenue_cents,
+        avg_daily_rate_cents=avg_rate,
+        vehicles=vehicle_reports,
+        bookings=booking_reports,
+    )
 
 
 @router.get("/{business_id}", response_model=BusinessOut)
@@ -156,6 +329,25 @@ def add_service(
 @router.get("/{business_id}/services", response_model=list[ServiceOut])
 def list_services(business_id: str, db: Session = Depends(get_db)):
     return db.query(Service).filter(Service.business_id == business_id).all()
+
+
+@router.put("/{business_id}/services/{service_id}", response_model=ServiceOut)
+def update_service(
+    business_id: str,
+    service_id: str,
+    payload: ServiceUpdate,
+    db: Session = Depends(get_db),
+    owner: User = Depends(get_current_business_owner),
+):
+    _ensure_owns_business(db, business_id, owner)
+    service = db.query(Service).filter(Service.id == service_id, Service.business_id == business_id).first()
+    if service is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rental package not found")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(service, field, value)
+    db.commit()
+    db.refresh(service)
+    return service
 
 
 @router.delete("/{business_id}/services/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -226,7 +418,7 @@ def list_vehicle_bookings(
     result: list[BookingOut] = []
     for b in rows:
         svc = services.get(b.service_id)
-        days = max(1, (b.end_time.date() - b.start_time.date()).days) if b.end_time > b.start_time else 1
+        days = _booking_days(b.start_time, b.end_time)
         total_price = svc.price_cents * days if svc else None
         result.append(
             BookingOut(
@@ -249,19 +441,23 @@ def list_vehicle_bookings(
 def upload_portfolio_image(
     business_id: str,
     file: UploadFile = File(...),
-    caption: Optional[str] = Form(None),
+    caption: Optional[str] = Form(None, max_length=200),
     db: Session = Depends(get_db),
     owner: User = Depends(get_current_business_owner),
 ):
     _ensure_owns_business(db, business_id, owner)
 
-    extension = PORTFOLIO_IMAGE_EXTENSIONS.get(file.content_type)
+    extension = PORTFOLIO_IMAGE_EXTENSIONS.get(file.content_type or "")
     if extension is None:
         raise HTTPException(status_code=400, detail="Only JPEG, PNG, or WEBP images are allowed")
 
     contents = file.file.read()
+    if len(contents) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded image file is empty")
     if len(contents) > MAX_PORTFOLIO_IMAGE_SIZE:
         raise HTTPException(status_code=400, detail="Image must be under 5MB")
+    if not _has_valid_image_signature(contents, file.content_type or ""):
+        raise HTTPException(status_code=400, detail="File contents do not match declared image format")
 
     business_dir = os.path.join(UPLOAD_DIR, business_id)
     os.makedirs(business_dir, exist_ok=True)
@@ -278,7 +474,7 @@ def upload_portfolio_image(
     image = PortfolioImage(
         business_id=business_id,
         image_path=f"/uploads/{business_id}/{filename}",
-        caption=caption,
+        caption=caption.strip() if caption else None,
         sort_order=next_order,
     )
     db.add(image)

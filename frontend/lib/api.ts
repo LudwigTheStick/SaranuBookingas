@@ -47,11 +47,6 @@ export interface PortfolioImage {
   sort_order: number;
 }
 
-export interface Slot {
-  start: string;
-  end: string;
-}
-
 export interface BookedRange {
   start: string;
   end: string;
@@ -79,7 +74,46 @@ export interface Booking {
   total_price_cents?: number | null;
 }
 
-class ApiError extends Error {
+export interface ReportVehicle {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  packages_count: number;
+  photos_count: number;
+  min_daily_rate_cents: number | null;
+  bookings_count: number;
+  confirmed_bookings_count: number;
+  booked_days: number;
+  revenue_cents: number;
+}
+
+export interface ReportBooking {
+  id: string;
+  vehicle_name: string;
+  package_name: string;
+  customer_name: string;
+  start_time: string;
+  end_time: string;
+  days: number;
+  status: string;
+  total_price_cents: number;
+}
+
+export interface ReportSummary {
+  generated_at: string;
+  total_vehicles: number;
+  total_bookings: number;
+  confirmed_bookings: number;
+  cancelled_bookings: number;
+  total_booked_days: number;
+  total_revenue_cents: number;
+  avg_daily_rate_cents: number;
+  vehicles: ReportVehicle[];
+  bookings: ReportBooking[];
+}
+
+export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -87,20 +121,47 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
+export function getCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(";").map((c) => c.trim());
+  for (const part of parts) {
+    if (part.startsWith(prefix)) {
+      return decodeURIComponent(part.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+function getCsrfHeaders(method?: string): Record<string, string> {
+  const m = (method || "GET").toUpperCase();
+  if (m === "GET" || m === "HEAD" || m === "OPTIONS") return {};
+  const csrf = getCookie("sharanrent_csrf");
+  return csrf ? { "X-CSRF-Token": csrf } : {};
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...getCsrfHeaders(options.method),
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
 
   if (!res.ok) {
     let detail = res.statusText;
     try {
       const body = await res.json();
-      detail = body.detail || detail;
+      if (typeof body.detail === "string") {
+        detail = body.detail;
+      } else if (Array.isArray(body.detail) && body.detail.length > 0) {
+        detail = body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join("; ") || detail;
+      }
     } catch {
       // ignore parse failure
     }
@@ -116,66 +177,96 @@ export const api = {
     return request<User>("/auth/register", { method: "POST", body: JSON.stringify(data) });
   },
   login(data: { email: string; password: string }) {
-    return request<{ access_token: string; token_type: string }>("/auth/login", {
+    return request<{ access_token: string; token_type: string; csrf_token: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
-  me(token: string) {
-    return request<User>("/auth/me", {}, token);
+  logout() {
+    return request<void>("/auth/logout", { method: "POST" });
   },
-  listBusinesses(params?: { category?: string; q?: string }) {
+  me() {
+    return request<User>("/auth/me");
+  },
+  listBusinesses(params?: {
+    category?: string;
+    q?: string;
+    max_price_eur?: number;
+    start_date?: string;
+    end_date?: string;
+  }) {
     const search = new URLSearchParams();
     if (params?.category) search.set("category", params.category);
     if (params?.q) search.set("q", params.q);
+    if (typeof params?.max_price_eur === "number" && !Number.isNaN(params.max_price_eur)) {
+      search.set("max_price_eur", String(params.max_price_eur));
+    }
+    if (params?.start_date) search.set("start_date", params.start_date);
+    if (params?.end_date) search.set("end_date", params.end_date);
     const qs = search.toString() ? `?${search.toString()}` : "";
     return request<Business[]>(`/businesses${qs}`);
   },
   getBusiness(id: string) {
     return request<Business>(`/businesses/${id}`);
   },
-  createBusiness(data: Partial<Business> & { name: string }, token: string) {
-    return request<Business>("/businesses", { method: "POST", body: JSON.stringify(data) }, token);
+  createBusiness(data: Partial<Business> & { name: string }) {
+    return request<Business>("/businesses", { method: "POST", body: JSON.stringify(data) });
   },
-  updateBusiness(id: string, data: Partial<Business>, token: string) {
-    return request<Business>(`/businesses/${id}`, { method: "PUT", body: JSON.stringify(data) }, token);
+  updateBusiness(id: string, data: Partial<Business>) {
+    return request<Business>(`/businesses/${id}`, { method: "PUT", body: JSON.stringify(data) });
   },
-  deleteBusiness(id: string, token: string) {
-    return request<void>(`/businesses/${id}`, { method: "DELETE" }, token);
+  deleteBusiness(id: string) {
+    return request<void>(`/businesses/${id}`, { method: "DELETE" });
+  },
+  getFleetReport() {
+    return request<ReportSummary>("/businesses/report/summary");
   },
   listServices(businessId: string) {
     return request<Service[]>(`/businesses/${businessId}/services`);
   },
   addService(
     businessId: string,
-    data: { name: string; description?: string; duration_minutes: number; buffer_minutes?: number; price_cents: number },
-    token: string
+    data: { name: string; description?: string; duration_minutes: number; buffer_minutes?: number; price_cents: number }
   ) {
-    return request<Service>(`/businesses/${businessId}/services`, { method: "POST", body: JSON.stringify(data) }, token);
+    return request<Service>(`/businesses/${businessId}/services`, { method: "POST", body: JSON.stringify(data) });
   },
-  deleteService(businessId: string, serviceId: string, token: string) {
-    return request<void>(`/businesses/${businessId}/services/${serviceId}`, { method: "DELETE" }, token);
+  updateService(
+    businessId: string,
+    serviceId: string,
+    data: { name?: string; description?: string | null; price_cents?: number }
+  ) {
+    return request<Service>(`/businesses/${businessId}/services/${serviceId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+  deleteService(businessId: string, serviceId: string) {
+    return request<void>(`/businesses/${businessId}/services/${serviceId}`, { method: "DELETE" });
   },
   listWorkingHours(businessId: string) {
     return request<WorkingHours[]>(`/businesses/${businessId}/working-hours`);
   },
-  addWorkingHours(businessId: string, data: { day_of_week: number; open_time: string; close_time: string }, token: string) {
-    return request<WorkingHours>(`/businesses/${businessId}/working-hours`, { method: "POST", body: JSON.stringify(data) }, token);
+  addWorkingHours(businessId: string, data: { day_of_week: number; open_time: string; close_time: string }) {
+    return request<WorkingHours>(`/businesses/${businessId}/working-hours`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
-  listBusinessBookings(businessId: string, token: string) {
-    return request<Booking[]>(`/businesses/${businessId}/bookings`, {}, token);
+  listBusinessBookings(businessId: string) {
+    return request<Booking[]>(`/businesses/${businessId}/bookings`);
   },
   listPortfolio(businessId: string) {
     return request<PortfolioImage[]>(`/businesses/${businessId}/portfolio`);
   },
-  async uploadPortfolioImage(businessId: string, file: File, caption: string, token: string) {
+  async uploadPortfolioImage(businessId: string, file: File, caption: string) {
     const formData = new FormData();
     formData.append("file", file);
     if (caption) formData.append("caption", caption);
 
     const res = await fetch(`${API_URL}/businesses/${businessId}/portfolio`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: getCsrfHeaders("POST"),
+      credentials: "include",
       body: formData,
     });
 
@@ -191,11 +282,8 @@ export const api = {
     }
     return res.json() as Promise<PortfolioImage>;
   },
-  deletePortfolioImage(businessId: string, imageId: string, token: string) {
-    return request<void>(`/businesses/${businessId}/portfolio/${imageId}`, { method: "DELETE" }, token);
-  },
-  getAvailability(businessId: string, serviceId: string, date: string) {
-    return request<Slot[]>(`/businesses/${businessId}/availability?service_id=${serviceId}&date=${date}`);
+  deletePortfolioImage(businessId: string, imageId: string) {
+    return request<void>(`/businesses/${businessId}/portfolio/${imageId}`, { method: "DELETE" });
   },
   checkRangeAvailability(businessId: string, startDate: string, endDate: string, pickupTime: string) {
     const qs = new URLSearchParams({
@@ -208,18 +296,13 @@ export const api = {
   getBookedRanges(businessId: string) {
     return request<BookedRange[]>(`/businesses/${businessId}/booked-ranges`);
   },
-  createBooking(
-    data: { business_id: string; service_id: string; start_time: string; end_time?: string },
-    token: string
-  ) {
-    return request<Booking>("/bookings", { method: "POST", body: JSON.stringify(data) }, token);
+  createBooking(data: { business_id: string; service_id: string; start_time: string; end_time?: string }) {
+    return request<Booking>("/bookings", { method: "POST", body: JSON.stringify(data) });
   },
-  myBookings(token: string) {
-    return request<Booking[]>("/bookings/me", {}, token);
+  myBookings() {
+    return request<Booking[]>("/bookings/me");
   },
-  cancelBooking(id: string, token: string) {
-    return request<Booking>(`/bookings/${id}/cancel`, { method: "PATCH" }, token);
+  cancelBooking(id: string) {
+    return request<Booking>(`/bookings/${id}/cancel`, { method: "PATCH" });
   },
 };
-
-export { ApiError };

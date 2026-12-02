@@ -31,16 +31,22 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="container" style={{ maxWidth: 400, padding: "72px 24px" }}>
-      <p className="eyebrow" style={{ marginBottom: 8 }}>
-        {t.auth.welcomeBack}
-      </p>
-      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>{t.auth.loginTitle}</h1>
+    <div className="container-narrow">
+      <p className="eyebrow">{t.auth.welcomeBack}</p>
+      <div className="section-header-row">
+        <h1>{t.auth.loginTitle}</h1>
+      </div>
 
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="email">{t.auth.email}</label>
-          <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input
+            id="email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </div>
         <div className="field">
           <label htmlFor="password">{t.auth.password}</label>
@@ -58,9 +64,9 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p style={{ marginTop: 24, fontSize: "0.9rem", color: "var(--ink-soft)" }}>
+      <p className="dashboard-section small-text muted-text">
         {t.auth.noAccount}{" "}
-        <Link href="/register" style={{ color: "var(--plum)", fontWeight: 600 }}>
+        <Link href="/register" className="accent-link">
           {t.auth.signUpLink}
         </Link>
       </p>
