@@ -52,6 +52,20 @@ export interface Slot {
   end: string;
 }
 
+export interface BookedRange {
+  start: string;
+  end: string;
+}
+
+export interface RangeAvailability {
+  available: boolean;
+  days: number;
+  start_time: string;
+  end_time: string;
+  conflicts: BookedRange[];
+  closed_days: number[];
+}
+
 export interface Booking {
   id: string;
   business_id: string;
@@ -60,6 +74,9 @@ export interface Booking {
   start_time: string;
   end_time: string;
   status: string;
+  business_name?: string | null;
+  service_name?: string | null;
+  total_price_cents?: number | null;
 }
 
 class ApiError extends Error {
@@ -107,8 +124,11 @@ export const api = {
   me(token: string) {
     return request<User>("/auth/me", {}, token);
   },
-  listBusinesses(category?: string) {
-    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+  listBusinesses(params?: { category?: string; q?: string }) {
+    const search = new URLSearchParams();
+    if (params?.category) search.set("category", params.category);
+    if (params?.q) search.set("q", params.q);
+    const qs = search.toString() ? `?${search.toString()}` : "";
     return request<Business[]>(`/businesses${qs}`);
   },
   getBusiness(id: string) {
@@ -116,6 +136,12 @@ export const api = {
   },
   createBusiness(data: Partial<Business> & { name: string }, token: string) {
     return request<Business>("/businesses", { method: "POST", body: JSON.stringify(data) }, token);
+  },
+  updateBusiness(id: string, data: Partial<Business>, token: string) {
+    return request<Business>(`/businesses/${id}`, { method: "PUT", body: JSON.stringify(data) }, token);
+  },
+  deleteBusiness(id: string, token: string) {
+    return request<void>(`/businesses/${id}`, { method: "DELETE" }, token);
   },
   listServices(businessId: string) {
     return request<Service[]>(`/businesses/${businessId}/services`);
@@ -127,11 +153,17 @@ export const api = {
   ) {
     return request<Service>(`/businesses/${businessId}/services`, { method: "POST", body: JSON.stringify(data) }, token);
   },
+  deleteService(businessId: string, serviceId: string, token: string) {
+    return request<void>(`/businesses/${businessId}/services/${serviceId}`, { method: "DELETE" }, token);
+  },
   listWorkingHours(businessId: string) {
     return request<WorkingHours[]>(`/businesses/${businessId}/working-hours`);
   },
   addWorkingHours(businessId: string, data: { day_of_week: number; open_time: string; close_time: string }, token: string) {
     return request<WorkingHours>(`/businesses/${businessId}/working-hours`, { method: "POST", body: JSON.stringify(data) }, token);
+  },
+  listBusinessBookings(businessId: string, token: string) {
+    return request<Booking[]>(`/businesses/${businessId}/bookings`, {}, token);
   },
   listPortfolio(businessId: string) {
     return request<PortfolioImage[]>(`/businesses/${businessId}/portfolio`);
@@ -165,7 +197,21 @@ export const api = {
   getAvailability(businessId: string, serviceId: string, date: string) {
     return request<Slot[]>(`/businesses/${businessId}/availability?service_id=${serviceId}&date=${date}`);
   },
-  createBooking(data: { business_id: string; service_id: string; start_time: string }, token: string) {
+  checkRangeAvailability(businessId: string, startDate: string, endDate: string, pickupTime: string) {
+    const qs = new URLSearchParams({
+      start_date: startDate,
+      end_date: endDate,
+      pickup_time: `${pickupTime}:00`,
+    });
+    return request<RangeAvailability>(`/businesses/${businessId}/availability/range?${qs.toString()}`);
+  },
+  getBookedRanges(businessId: string) {
+    return request<BookedRange[]>(`/businesses/${businessId}/booked-ranges`);
+  },
+  createBooking(
+    data: { business_id: string; service_id: string; start_time: string; end_time?: string },
+    token: string
+  ) {
     return request<Booking>("/bookings", { method: "POST", body: JSON.stringify(data) }, token);
   },
   myBookings(token: string) {

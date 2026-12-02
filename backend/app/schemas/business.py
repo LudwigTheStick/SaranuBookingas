@@ -13,6 +13,14 @@ class BusinessCreate(BaseModel):
     timezone: str = "Europe/Vilnius"
 
 
+class BusinessUpdate(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    description: Optional[str] = None
+    address: Optional[str] = None
+    timezone: Optional[str] = None
+
+
 class BusinessOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str

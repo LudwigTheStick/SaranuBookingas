@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { API_URL, PortfolioImage } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 export default function PortfolioGallery({ images }: { images: PortfolioImage[] }) {
+  const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const close = useCallback(() => setActiveIndex(null), []);
@@ -52,7 +54,7 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
           >
             <img
               src={`${API_URL}${img.image_path}`}
-              alt={img.caption || "Portfolio photo"}
+              alt={img.caption || t.vehicle.photoAlt}
               loading="lazy"
               style={{
                 width: "100%",
@@ -93,7 +95,7 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
                 e.stopPropagation();
                 step(-1);
               }}
-              aria-label="Previous"
+              aria-label={t.vehicle.prev}
               style={lightboxArrow("left")}
             >
               ‹
@@ -106,7 +108,7 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
           >
             <img
               src={`${API_URL}${active.image_path}`}
-              alt={active.caption || "Portfolio photo"}
+              alt={active.caption || t.vehicle.photoAlt}
               style={{
                 maxWidth: "100%",
                 maxHeight: "82vh",
@@ -144,7 +146,7 @@ export default function PortfolioGallery({ images }: { images: PortfolioImage[] 
                 e.stopPropagation();
                 step(1);
               }}
-              aria-label="Next"
+              aria-label={t.vehicle.next}
               style={lightboxArrow("right")}
             >
               ›

@@ -1,9 +1,7 @@
-# Frami — frontend (MVP)
+# SharanRent — frontend (MVP)
 
-Next.js 14 (App Router) frontend for the FastAPI booking backend. Covers the
-full core loop: browse businesses → view services & open slots → book →
-manage bookings, plus a business-owner dashboard to list a business, add
-services, and set working hours.
+Next.js (App Router) bilingual (LT/EN) frontend for VW Sharan rental booking.
+Covers the full core loop: browse VW Sharan fleet → view vehicle photos, packages & open dates → book multi-day rental → manage bookings, plus a fleet owner dashboard to manage multiple VW Sharan vehicles, daily rates, photos, and hours.
 
 ## Run it
 

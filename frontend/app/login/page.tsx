@@ -4,10 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { useI18n } from "@/lib/i18n";
 import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,7 +24,7 @@ export default function LoginPage() {
       await login(email, password);
       router.push("/");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
+      setError(err instanceof ApiError ? err.message : t.auth.genericError);
     } finally {
       setSubmitting(false);
     }
@@ -31,17 +33,17 @@ export default function LoginPage() {
   return (
     <div className="container" style={{ maxWidth: 400, padding: "72px 24px" }}>
       <p className="eyebrow" style={{ marginBottom: 8 }}>
-        Welcome back
+        {t.auth.welcomeBack}
       </p>
-      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>Log in</h1>
+      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>{t.auth.loginTitle}</h1>
 
       <form onSubmit={handleSubmit}>
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t.auth.email}</label>
           <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t.auth.password}</label>
           <input
             id="password"
             type="password"
@@ -52,14 +54,14 @@ export default function LoginPage() {
         </div>
         {error && <p className="error-text">{error}</p>}
         <button className="btn btn-plum btn-block" type="submit" disabled={submitting}>
-          {submitting ? "Logging in…" : "Log in"}
+          {submitting ? t.auth.loggingIn : t.auth.loginBtn}
         </button>
       </form>
 
       <p style={{ marginTop: 24, fontSize: "0.9rem", color: "var(--ink-soft)" }}>
-        No account yet?{" "}
+        {t.auth.noAccount}{" "}
         <Link href="/register" style={{ color: "var(--plum)", fontWeight: 600 }}>
-          Sign up
+          {t.auth.signUpLink}
         </Link>
       </p>
     </div>

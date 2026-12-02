@@ -3,24 +3,35 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, API_URL, Business, PortfolioImage } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 export default function HomePage() {
+  const { t } = useI18n();
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [covers, setCovers] = useState<Record<string, PortfolioImage[]>>({});
-  const [category, setCategory] = useState("");
+  const [selectedFilter, setSelectedFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const filters = [
+    { key: "", label: t.home.filterAll },
+    { key: "Automatas", label: t.home.filterAuto },
+    { key: "Mechaninė", label: t.home.filterManual },
+    { key: "stogo bagažin", label: t.home.filterRoofBox },
+    { key: "vairuotoj", label: t.home.filterDriver },
+  ];
+
   useEffect(() => {
-    load();
+    load("", "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function load(cat?: string) {
+  function load(cat: string, q: string) {
     setLoading(true);
     setError("");
     api
-      .listBusinesses(cat || undefined)
+      .listBusinesses({ category: cat || undefined, q: q.trim() || undefined })
       .then(async (list) => {
         setBusinesses(list);
         const entries = await Promise.all(
@@ -34,8 +45,13 @@ export default function HomePage() {
         );
         setCovers(Object.fromEntries(entries));
       })
-      .catch(() => setError("Couldn't load photographers. Is the backend running?"))
+      .catch(() => setError(t.home.loadError))
       .finally(() => setLoading(false));
+  }
+
+  function handleFilterClick(key: string) {
+    setSelectedFilter(key);
+    load(key, searchQuery);
   }
 
   const totalShots = Object.values(covers).reduce((n, imgs) => n + imgs.length, 0);
@@ -46,51 +62,48 @@ export default function HomePage() {
       <section
         style={{
           borderBottom: "1px solid var(--line-soft)",
-          padding: "88px 0 64px",
+          padding: "80px 0 56px",
           background:
             "radial-gradient(900px 420px at 78% -10%, rgba(215,162,76,0.10), transparent 70%)",
         }}
       >
         <div className="container-wide">
           <p className="eyebrow" style={{ marginBottom: 16 }}>
-            No. 001 — the appointment ledger
+            {t.home.eyebrow}
           </p>
           <h1
             style={{
-              fontSize: "clamp(2.4rem, 5vw, 4rem)",
-              maxWidth: 900,
-              lineHeight: 1.05,
+              fontSize: "clamp(2.3rem, 4.8vw, 3.85rem)",
+              maxWidth: 920,
+              lineHeight: 1.06,
               fontWeight: 600,
             }}
           >
-            See the work first.{" "}
-            <span style={{ color: "var(--ink-soft)" }}>
-              Then book the photographer behind it.
-            </span>
+            {t.home.headlineMain}{" "}
+            <span style={{ color: "var(--ink-soft)" }}>{t.home.headlineSub}</span>
           </h1>
           <p
             style={{
               marginTop: 20,
-              maxWidth: 560,
+              maxWidth: 590,
               color: "var(--ink-soft)",
               fontSize: "1.05rem",
             }}
           >
-            Browse portfolios from local photographers, see real open slots, and
-            reserve a session on the spot. No calls, no waiting for a callback.
+            {t.home.subtitle}
           </p>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              load(category);
+              load(selectedFilter, searchQuery);
             }}
-            style={{ display: "flex", gap: 8, marginTop: 36, maxWidth: 520 }}
+            style={{ display: "flex", gap: 8, marginTop: 32, maxWidth: 560 }}
           >
             <input
-              placeholder="Filter by specialty — portraits, weddings, events…"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              placeholder={t.home.searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               style={{
                 flex: 1,
                 border: "1px solid var(--line)",
@@ -101,13 +114,30 @@ export default function HomePage() {
               }}
             />
             <button className="btn btn-plum" type="submit">
-              Search
+              {t.home.searchBtn}
             </button>
           </form>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18 }}>
+            {filters.map((f) => {
+              const active = selectedFilter === f.key;
+              return (
+                <button
+                  key={f.key || "all"}
+                  type="button"
+                  onClick={() => handleFilterClick(f.key)}
+                  className={active ? "btn btn-plum btn-sm" : "btn btn-outline btn-sm"}
+                  style={{ borderRadius: 999 }}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Portfolio wall */}
+      {/* Fleet grid */}
       <section className="container-wide" style={{ padding: "56px 0 110px" }}>
         <div
           style={{
@@ -119,23 +149,23 @@ export default function HomePage() {
             flexWrap: "wrap",
           }}
         >
-          <h2 style={{ fontSize: "1.4rem" }}>Photographers</h2>
+          <h2 style={{ fontSize: "1.4rem" }}>{t.home.sectionTitle}</h2>
           <span className="mono" style={{ fontSize: "0.8rem", color: "var(--ink-faint)" }}>
-            {businesses.length} studios · {totalShots} frames on show
+            {t.home.fleetCount(businesses.length, totalShots)}
           </span>
         </div>
 
-        {loading && <p style={{ color: "var(--ink-soft)" }}>Loading portfolios…</p>}
+        {loading && <p style={{ color: "var(--ink-soft)" }}>{t.home.loading}</p>}
         {error && <p className="error-text">{error}</p>}
 
         {!loading && !error && businesses.length === 0 && (
           <div className="card" style={{ padding: 40, textAlign: "center" }}>
             <p style={{ color: "var(--ink-soft)" }}>
-              No photographers listed yet. If you shoot,{" "}
-              <Link href="/register" style={{ color: "var(--accent)", fontWeight: 600 }}>
-                set up a studio
-              </Link>{" "}
-              and be the first.
+              {selectedFilter || searchQuery ? t.home.emptyPrefix : t.home.emptyEmptyPrefix}
+              <Link href="/dashboard" style={{ color: "var(--accent)", fontWeight: 600 }}>
+                {t.home.emptyAction}
+              </Link>
+              .
             </p>
           </div>
         )}
@@ -158,7 +188,7 @@ export default function HomePage() {
                     loading="lazy"
                   />
                 ) : (
-                  <span className="cover-tile-empty">◇ Portfolio coming soon</span>
+                  <span className="cover-tile-empty">{t.home.photosComingSoon}</span>
                 )}
                 <div className="cover-tile-body">
                   {b.category && (
@@ -191,7 +221,8 @@ export default function HomePage() {
                       letterSpacing: "0.08em",
                     }}
                   >
-                    {imgs.length > 0 ? `${imgs.length} photos · ` : ""}View & book →
+                    {imgs.length > 0 ? t.home.photoCount(imgs.length) : ""}
+                    {t.home.viewAndBook}
                   </span>
                 </div>
               </Link>

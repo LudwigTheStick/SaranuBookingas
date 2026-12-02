@@ -4,10 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
+import { useI18n } from "@/lib/i18n";
 import { ApiError, Role } from "@/lib/api";
 
 export default function RegisterPage() {
   const { register } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,22 +26,22 @@ export default function RegisterPage() {
       await register(email, password, fullName, role);
       router.push(role === "business_owner" ? "/dashboard" : "/");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
+      setError(err instanceof ApiError ? err.message : t.auth.genericError);
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="container" style={{ maxWidth: 420, padding: "72px 24px" }}>
+    <div className="container" style={{ maxWidth: 440, padding: "72px 24px" }}>
       <p className="eyebrow" style={{ marginBottom: 8 }}>
-        New here
+        {t.auth.newHere}
       </p>
-      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>Create an account</h1>
+      <h1 style={{ fontSize: "1.8rem", marginBottom: 32 }}>{t.auth.registerTitle}</h1>
 
       <form onSubmit={handleSubmit}>
         <div className="field">
-          <label>I am signing up as</label>
+          <label>{t.auth.roleLabel}</label>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
@@ -47,7 +49,7 @@ export default function RegisterPage() {
               className={role === "customer" ? "btn btn-plum" : "btn btn-outline"}
               style={{ flex: 1 }}
             >
-              A customer
+              {t.auth.roleCustomer}
             </button>
             <button
               type="button"
@@ -55,21 +57,21 @@ export default function RegisterPage() {
               className={role === "business_owner" ? "btn btn-plum" : "btn btn-outline"}
               style={{ flex: 1 }}
             >
-              A business
+              {t.auth.roleOwner}
             </button>
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="fullName">Full name</label>
+          <label htmlFor="fullName">{t.auth.fullName}</label>
           <input id="fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t.auth.email}</label>
           <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t.auth.password}</label>
           <input
             id="password"
             type="password"
@@ -81,14 +83,14 @@ export default function RegisterPage() {
         </div>
         {error && <p className="error-text">{error}</p>}
         <button className="btn btn-plum btn-block" type="submit" disabled={submitting}>
-          {submitting ? "Creating account…" : "Sign up"}
+          {submitting ? t.auth.creatingAccount : t.auth.signUpBtn}
         </button>
       </form>
 
       <p style={{ marginTop: 24, fontSize: "0.9rem", color: "var(--ink-soft)" }}>
-        Already have an account?{" "}
+        {t.auth.hasAccount}{" "}
         <Link href="/login" style={{ color: "var(--plum)", fontWeight: 600 }}>
-          Log in
+          {t.auth.loginLink}
         </Link>
       </p>
     </div>

@@ -1,8 +1,8 @@
-# Frami backend (MVP)
+# SharanRent backend (MVP)
 
-FastAPI + SQLAlchemy backend implementing the core booking-marketplace loop:
-business signup → services & working hours → customer availability lookup →
-booking with double-booking protection.
+FastAPI + SQLAlchemy backend for VW Sharan car rental booking:
+fleet owner signup → vehicles, daily rental packages & working hours →
+multi-day availability lookup → booking with double-booking protection.
 
 Tested end-to-end (register → login → create business → add service → add
 working hours → check availability → book → confirm a second booking on the

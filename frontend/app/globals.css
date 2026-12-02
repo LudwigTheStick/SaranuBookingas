@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
 
-  /* Surfaces — near-black, low-noise so photography reads first */
+  /* Surfaces — near-black, low-noise so vehicle photography reads first */
   --canvas: #0c0c0e;
   --canvas-2: #121214;
   --card: #161618;
@@ -296,7 +296,7 @@ button {
   }
 }
 
-/* A photographer "cover" tile: image with a gradient caption bar */
+/* Vehicle "cover" tile: image with a gradient caption bar */
 .cover-tile {
   position: relative;
   display: block;
@@ -383,6 +383,19 @@ button {
 @media (max-width: 560px) {
   .portfolio-wall {
     column-count: 1;
+  }
+}
+
+.vehicle-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: 40px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .vehicle-detail-grid {
+    grid-template-columns: 1fr;
   }
 }
 
