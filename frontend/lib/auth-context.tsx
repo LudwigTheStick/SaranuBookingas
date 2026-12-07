@@ -1,13 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { api, User, Role } from "./api";
+import { api, User } from "./api";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, fullName: string, role: Role) => Promise<void>;
+  register: (email: string, password: string, fullName: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -31,8 +31,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(profile);
   }
 
-  async function register(email: string, password: string, fullName: string, role: Role) {
-    await api.register({ email, password, full_name: fullName, role });
+  async function register(email: string, password: string, fullName: string) {
+    await api.register({ email, password, full_name: fullName });
     const profile = await api.me();
     setUser(profile);
   }

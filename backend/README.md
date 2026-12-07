@@ -1,86 +1,70 @@
-# SharanRent backend (MVP)
+# SharanRent — backend
 
-FastAPI + SQLAlchemy backend for VW Sharan car rental booking:
-fleet owner signup → vehicles, daily rental packages & working hours →
-multi-day availability lookup → booking with double-booking protection.
+FastAPI + SQLAlchemy API, skirta VW Sharan automobilių nuomos sistemai. Pilnos diegimo instrukcijos yra pagrindiniame [README.md](../README.md).
 
-Tested end-to-end (register → login → create business → add service → add
-working hours → check availability → book → confirm a second booking on the
-same slot is rejected with 409).
-
-## Run it
+## Paleidimas
 
 ```bash
 cd backend
-pip install -r requirements.txt --break-system-packages   # drop the flag if not needed on your machine
-cp .env.example .env      # already done for you; edit if needed
+python -m venv .venv
+.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+copy .env.example .env          # Linux/macOS: cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for interactive Swagger UI — the fastest way
-to poke at every endpoint without writing a frontend first.
+Swagger UI: http://127.0.0.1:8000/docs. Pirmą kartą paleidus sukuriama `sharanrent.db` ir užpildoma demonstraciniais duomenimis (`app/seed.py`).
 
-By default it uses a local SQLite file (`treatwell_clone.db`), created
-automatically on first run. Zero setup needed.
-
-## Switching to Postgres
-
-SQLite is fine for local development, but **does not enforce the row-locking**
-used in `booking_service.py` (`with_for_update()` is a no-op on SQLite). For
-anything beyond solo local testing — and definitely before you have real
-concurrent users — switch to Postgres:
-
-1. Run a local Postgres (e.g. `docker run -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16`)
-2. In `.env`, uncomment the Postgres `DATABASE_URL` line and comment out the SQLite one
-3. Reinstall: `pip install -r requirements.txt --break-system-packages`
-
-## Project layout
+## Struktūra
 
 ```
 app/
-  main.py              FastAPI app, mounts routers, creates tables on startup
-  config.py            Settings loaded from .env
-  database.py           SQLAlchemy engine/session
-  models/               ORM models: User, Business, WorkingHours, Service, Booking
-  schemas/               Pydantic request/response models
-  routers/               HTTP endpoints (auth, businesses, availability, bookings)
+  main.py                  FastAPI aplikacija, CORS, globalus klaidų tvarkymas, seed
+  config.py                Nustatymai iš .env
+  database.py              SQLAlchemy engine/sesija, PRAGMA foreign_keys=ON
+  create_owner.py          Administratoriaus CLI autoparko savininko paskyrai sukurti
+  models/                  ORM modeliai (User, UserSession, Business, Service, WorkingHours, PortfolioImage, Booking)
+  schemas/                 Pydantic įvesties/išvesties validavimas
+  routers/                 HTTP maršrutai (auth, businesses, availability, bookings)
   services/
-    auth_service.py       Password hashing, JWT issuing/validation
-    availability_engine.py   Turns working hours + existing bookings into open slots
-    booking_service.py       Creates a booking with row-level locking to prevent
-                              double-booking
+    auth_service.py        bcrypt, serverio sesijos, CSRF, rolių tikrinimas
+    availability_engine.py Laisvų datų skaičiavimas pagal darbo valandas ir rezervacijas
+    booking_service.py     Rezervacijos kūrimas su persidengimo patikra (409)
+tests/test_app.py          pytest funkciniai ir saugumo testai
 ```
 
-## What's deliberately NOT here (add post-MVP)
+## Autentifikavimas
 
-- Payments (Stripe/Stripe Connect for split payouts to businesses)
-- Per-staff scheduling (currently one shared calendar per business)
-- Email/SMS notifications (Twilio/SendGrid — wire into `booking_service.create_booking`)
-- Reviews, search ranking, images/uploads
-- Alembic migrations are scaffolded as an empty folder — set up `alembic init`
-  properly once your schema stabilizes; `Base.metadata.create_all()` in
-  `main.py` is fine for MVP iteration but not for production schema changes
+1. `POST /auth/register` — viešai sukuriama tik `customer` paskyra (laukas `role` atmetamas, 422).
+2. `python -m app.create_owner <el.paštas> "<Vardas Pavardė>"` — administratorius sukuria arba paaukština `business_owner` paskyrą.
+3. `POST /auth/login` — nustato `HttpOnly` sesijos slapuką `sharanrent_session` ir `sharanrent_csrf` slapuką.
+4. Būseną keičiančios užklausos (`POST/PUT/PATCH/DELETE`) turi siųsti `X-CSRF-Token` antraštę.
 
-## Auth flow
-
-1. `POST /auth/register` — `role: "customer"` or `"business_owner"`
-2. `POST /auth/login` — returns a JWT `access_token`
-3. Pass it as `Authorization: Bearer <token>` on protected endpoints
-
-## Core endpoints
+## Pagrindiniai maršrutai
 
 ```
-POST   /auth/register
-POST   /auth/login
-POST   /businesses                                    (business_owner only)
-GET    /businesses?category=
+POST   /auth/register | /auth/login | /auth/logout      GET /auth/me
+GET    /businesses?q=&category=&max_price_eur=&start_date=&end_date=
+POST   /businesses                                      (business_owner)
 GET    /businesses/{id}
-POST   /businesses/{id}/services                      (owner of that business)
+PUT    /businesses/{id}  DELETE /businesses/{id}        (savininkas; 409 jei yra aktyvių rezervacijų)
 GET    /businesses/{id}/services
-POST   /businesses/{id}/working-hours                  (owner of that business)
-GET    /businesses/{id}/working-hours
-GET    /businesses/{id}/availability?service_id=&date=
-POST   /bookings                                       (any logged-in customer)
-GET    /bookings/me
-PATCH  /bookings/{id}/cancel
+POST   /businesses/{id}/services                        (savininkas)
+PUT    /businesses/{id}/services/{sid}  DELETE ...      (savininkas; 409 jei yra aktyvių rezervacijų)
+GET    /businesses/{id}/working-hours   POST ...        (savininkas)
+GET    /businesses/{id}/portfolio       POST ... DELETE /businesses/{id}/portfolio/{img}
+GET    /businesses/{id}/availability/range?start_date=&end_date=&pickup_time=
+GET    /businesses/{id}/bookings                        (savininkas)
+GET    /businesses/report/summary                       (business_owner)
+POST   /bookings          GET /bookings/me          PATCH /bookings/{id}/cancel
 ```
+
+## Testai
+
+```bash
+pytest -v
+```
+
+## PostgreSQL
+
+SQLite aplinkoje `with_for_update()` neveikia (no-op). Kai lygiagrečių naudotojų daug, `.env` faile nurodykite PostgreSQL `DATABASE_URL` ir naudokite atskirą DB naudotoją, turintį tik `SELECT/INSERT/UPDATE/DELETE` teises programos lentelėms.

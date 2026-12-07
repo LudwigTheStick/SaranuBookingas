@@ -196,7 +196,7 @@ export default function HomePage() {
         )}
 
         <div className="showcase-grid">
-          {businesses.map((b, i) => {
+          {businesses.map((b) => {
             const imgs = covers[b.id] || [];
             const cover = imgs[0];
             return (
@@ -204,7 +204,6 @@ export default function HomePage() {
                 key={b.id}
                 href={`/businesses/${b.id}`}
                 className={`cover-tile fade-in${cover ? "" : " cover-tile--empty"}`}
-                style={{ animationDelay: `${Math.min(i * 40, 400)}ms` }}
               >
                 {cover ? (
                   <img

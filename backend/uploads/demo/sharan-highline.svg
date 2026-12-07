@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-labelledby="t">
+  <title id="t">VW Sharan 2019 Highline (iliustracija)</title>
+  <rect width="800" height="500" fill="#2f4858"/>
+  <rect y="380" width="800" height="120" fill="#1f2f3a"/>
+  <path d="M120 340 L150 240 Q170 190 230 180 L520 170 Q590 168 640 230 L700 290 Q720 300 720 330 L720 360 L120 360 Z" fill="#c9ced3"/>
+  <path d="M205 245 L230 200 L360 195 L360 250 Z M375 195 L500 190 L500 250 L375 250 Z M515 190 Q575 190 615 245 L515 250 Z" fill="#dfe8ef" opacity="0.9"/>
+  <rect x="120" y="300" width="600" height="8" fill="#ffffff" opacity="0.35"/>
+  
+  <circle cx="240" cy="365" r="48" fill="#222"/><circle cx="240" cy="365" r="22" fill="#aaa"/>
+  <circle cx="600" cy="365" r="48" fill="#222"/><circle cx="600" cy="365" r="22" fill="#aaa"/>
+  <text x="400" y="460" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="30" fill="#ffffff">VW Sharan Highline DSG</text>
+</svg>

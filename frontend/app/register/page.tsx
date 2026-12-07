@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/lib/i18n";
-import { ApiError, Role } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -14,7 +14,6 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("customer");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,8 +22,8 @@ export default function RegisterPage() {
     setError("");
     setSubmitting(true);
     try {
-      await register(email, password, fullName, role);
-      router.push(role === "business_owner" ? "/dashboard" : "/");
+      await register(email, password, fullName);
+      router.push("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t.auth.genericError);
     } finally {
@@ -40,25 +39,7 @@ export default function RegisterPage() {
       </div>
 
       <form onSubmit={handleSubmit}>
-        <div className="field" role="group" aria-label={t.auth.roleLabel}>
-          <span className="eyebrow">{t.auth.roleLabel}</span>
-          <div className="grid-2">
-            <button
-              type="button"
-              onClick={() => setRole("customer")}
-              className={role === "customer" ? "btn btn-plum" : "btn btn-outline"}
-            >
-              {t.auth.roleCustomer}
-            </button>
-            <button
-              type="button"
-              onClick={() => setRole("business_owner")}
-              className={role === "business_owner" ? "btn btn-plum" : "btn btn-outline"}
-            >
-              {t.auth.roleOwner}
-            </button>
-          </div>
-        </div>
+        <p className="field-hint">{t.auth.ownerNote}</p>
 
         <div className="field">
           <label htmlFor="fullName">{t.auth.fullName}</label>

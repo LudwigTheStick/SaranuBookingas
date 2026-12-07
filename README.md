@@ -15,7 +15,7 @@ Dvikalbė (`LT / EN`) žiniatinklio aplikacija su reliacine duomenų baze, skirt
 - **Frontend:** Next.js `^16.3.0` (App Router), React `^18.3.1`, TypeScript `^5.5.4`, grynas išorinis CSS (`frontend/app/globals.css`).
 - **Backend:** Python `3.13`, FastAPI `0.115.0`, SQLAlchemy `2.0.35`, Pydantic `2.9.2`, Uvicorn `0.30.6`.
 - **Duomenų bazė:** SQLite (`backend/sharanrent.db`, su įjungtu `PRAGMA foreign_keys=ON` ir `CHECK`/`UNIQUE` apribojimais); galima perjungti į PostgreSQL per `.env`.
-- **Saugumas:** `passlib[bcrypt]` slaptažodžių maiša, serverio sesijos (`user_sessions` lentelė), `HttpOnly` sesijos slapukas (`sharanrent_session`), sesijos ID pergeneravimas prisijungus/registravus, sinchroninis CSRF žetonas (`sharanrent_csrf` + `X-CSRF-Token`), SQLAlchemy ORM parametrizacija, failų formato (MIME + magic bytes) tikrinimas.
+- **Saugumas:** `passlib` + `bcrypt` slaptažodžių maiša, serverio sesijos (`user_sessions` lentelė), `HttpOnly` sesijos slapukas (`sharanrent_session`), sesijos ID pergeneravimas prisijungus/registravus, sinchroninis CSRF žetonas (`sharanrent_csrf` + `X-CSRF-Token`), SQLAlchemy ORM parametrizacija, failų formato (MIME + magic bytes) tikrinimas.
 - **Testavimas:** `pytest 8.3.4` + FastAPI `TestClient` (`httpx 0.27.2`).
 
 ---
@@ -29,6 +29,7 @@ SaranuBookingas/
 │   │   ├── config.py              # Aplinkos nustatymai (.env)
 │   │   ├── database.py            # SQLAlchemy engine, PRAGMA foreign_keys=ON
 │   │   ├── seed.py                # Pradiniai 3 VW Sharan pavyzdžiai
+│   │   ├── create_owner.py        # Administratoriaus CLI savininko paskyrai sukurti
 │   │   ├── models/                # User, UserSession, Business, Service, WorkingHours, PortfolioImage, Booking
 │   │   ├── schemas/               # Pydantic įvesties ir ataskaitų validavimo schemos
 │   │   ├── routers/               # auth, businesses, availability, bookings maršrutai
@@ -84,8 +85,18 @@ Atverkite `http://localhost:3000`.
 ## Demonstracinė paskyra ir prieigos lygiai
 - **Svečias (neprisijungęs):** gali naršyti VW Sharan sąrašą, filtruoti, peržiūrėti nuotraukas, tarifus ir tikrinti datų užimtumą.
 - **Nuomininkas (`customer`):** gali kurti paskyrą per `/register`, rezervuoti pasirinktą VW Sharan nurodytam datų intervalui ir atšaukti savo rezervacijas (`/account/bookings`).
-- **Autoparko savininkas (`business_owner`):** gali valdyti kelis VW Sharan automobilius, tarifus, darbo valandas, nuotraukas (`/dashboard`) ir peržiūrėti/spausdinti suvestinę ataskaitą (`/dashboard/report`).
-  - **Demo savininko paskyra:** `fleet@sharanrent.lt` / `sharan1234`
+- **Autoparko savininkas (`business_owner`):** gali valdyti savo VW Sharan automobilius, tarifus, darbo valandas, nuotraukas (`/dashboard`) ir peržiūrėti/spausdinti suvestinę ataskaitą (`/dashboard/report`). Kitų savininkų automobilių keisti negali (`403`).
+  - **Demo savininko paskyra:** `fleet@sharanrent.lt` / `sharan1234` (sukuriama automatiškai `app/seed.py`).
+  - Vieša registracija visada sukuria tik `customer` paskyrą, todėl niekas negali pats sau suteikti savininko teisių. Naują savininką sukuria (arba esamą naudotoją paaukština) administratorius serverio konsolėje:
+    ```powershell
+    cd backend; .venv\Scripts\activate; python -m app.create_owner savininkas@pavyzdys.lt "Vardas Pavardė"
+    ```
+    Slaptažodis įvedamas interaktyviai ir nerodomas. Paaukštinus esamo naudotojo teises, visos jo sesijos panaikinamos.
+
+## Duomenų vientisumo taisyklės
+- Visi išoriniai raktai su `ON DELETE CASCADE`, o SQLite įjungtas `PRAGMA foreign_keys=ON`, todėl nesusietų įrašų neatsiranda.
+- Automobilio arba tarifo **negalima ištrinti, kol yra aktyvių** (`pending`/`confirmed`, dar nesibaigusių) **rezervacijų**: grąžinama `409 Conflict` ir aiškus pranešimas. Pasibaigusios ir atšauktos rezervacijos ištrinamos kartu su automobiliu.
+- Rezervacijos validuojamos serveryje: negali prasidėti praeityje, grąžinimas turi būti po paėmimo, ilgiausia trukmė 60 parų, persidengianti rezervacija atmetama (`409`).
 
 ---
 
@@ -97,11 +108,12 @@ Atverkite `http://localhost:3000`.
 ---
 
 ## Testavimas
-**Backend automatiniai testai (`pytest`):**
+**Backend automatiniai testai (`pytest`, 15 testų: autentifikavimas, sesijos, CSRF, rolės ir nuosavybė, CRUD, paieška, rezervacijos, ataskaita, vientisumas, validavimas, SQLi/XSS, failų įkėlimas):**
 ```bash
 cd backend
 pytest -v
 ```
+Testų matrica pateikta [docs/ARCHITECTURE_AND_ER.md](docs/ARCHITECTURE_AND_ER.md).
 **Frontend kompiliavimo ir tipų patikra:**
 ```bash
 cd frontend
@@ -114,6 +126,8 @@ npm run build
 - Kuriant DB lenteles naudojamas `Base.metadata.create_all()` (MVP sprendimas; produkcijai rekomenduojama konfigūruoti `alembic` migracijas).
 - Rezervacijų apmokėjimas ir el. pašto/SMS pranešimai neįdiegti (skaičiuojama ir saugoma rezervacijos suma).
 - SQLite aplinkoje `with_for_update()` yra no-op — didesniam lygiagrečių naudotojų skaičiui rekomenduojama PostgreSQL.
+- SQLite neturi DB naudotojų ir teisių, todėl „mažiausių teisių“ principas taikomas failo lygiu (DB failas nepasiekiamas per HTTP, tik backend procesui). Naudojant PostgreSQL, `.env.example` nurodo atskirą naudotoją tik su `SELECT/INSERT/UPDATE/DELETE` teisėmis.
+- Demonstracinės automobilių iliustracijos yra supaprastinti SVG piešiniai, ne tikros nuotraukos.
 
 ---
 

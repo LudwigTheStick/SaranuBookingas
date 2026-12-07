@@ -92,6 +92,8 @@ erDiagram
 - **Slaptažodžių maiša (`bcrypt`):** `backend/app/services/auth_service.py` (`hash_password`, `verify_password`).
 - **Serverio sesijos ir `HttpOnly` slapukas + sesijos ID pergeneravimas:** `backend/app/services/auth_service.py` (`create_user_session`, `revoke_user_session`, `get_current_user`), `backend/app/models/session.py`.
 - **CSRF apsauga (`X-CSRF-Token` prieš `user_sessions.csrf_token`):** `backend/app/services/auth_service.py` (`get_current_user`) ir `frontend/lib/api.ts` (`getCsrfHeaders`).
+- **Privilegijų suteikimas:** vieša registracija sukuria tik `customer` (`UserCreate` su `extra="forbid"`, `backend/app/routers/auth.py`). Savininkus sukuria administratorius per `backend/app/create_owner.py`, o paaukštinus naudotoją jo sesijos panaikinamos. Testas: T1.
+- **Nuorodų vientisumas:** `_ensure_no_active_bookings` (`backend/app/routers/businesses.py`) neleidžia ištrinti automobilio ar tarifo, kol yra aktyvių rezervacijų (`409`). Testas: T11.
 - **Autorizavimas ir nuosavybės taisyklė:** `get_current_business_owner`, `_ensure_owns_business` (`backend/app/routers/businesses.py`), `booking.customer_id == user.id` (`backend/app/routers/bookings.py`).
 - **Serverio pusės validavimas:** Pydantic schemos `backend/app/schemas/auth.py` ir `backend/app/schemas/business.py` + DB `CheckConstraint`/`UniqueConstraint` ir `PRAGMA foreign_keys=ON`.
 - **Įkeliamų failų tikrinimas:** MIME tipas, maksimalus dydis (5 MB) ir failo antraštės baitų (magic bytes) patikra `_has_valid_image_signature` (`backend/app/routers/businesses.py`).
@@ -100,15 +102,40 @@ erDiagram
 ---
 
 ## 4. Testų matrica (`backend/tests/test_app.py`)
-| ID | Scenarijus | Laukiamas rezultatas |
+
+Stulpelį „Faktinis rezultatas“ užpildykite paleidę `pytest -v` (✅ PASSED / ❌ FAILED + pastaba).
+
+| ID | Scenarijus | Tipas | Laukiamas rezultatas | Faktinis rezultatas |
+|---|---|---|---|---|
+| T1 | Registracija su netinkamu el. paštu, trumpu/per ilgu slaptažodžiu, tuščiu/per ilgu vardu, tuščiais laukais, bandymu perduoti `role=business_owner` | Netinkama įvestis / ataka | `422`, be stack trace | |
+| T1b | Registracija su jau naudojamu el. paštu (kitokia raidžių registro forma) | Netinkama įvestis | `400` | |
+| T2 | Prisijungimas: neteisingas slaptažodis / nežinomas el. paštas; teisingas prisijungimas | Sėkmė + neigiamas | `401`; `200`, slapukas `HttpOnly`, `SameSite=Lax`, JWT negrąžinamas | |
+| T3 | `POST /businesses` be `X-CSRF-Token` ir su netinkamu žetonu; `GET` be žetono | Saugumas (CSRF) | `403`, `403`; `GET` – `200` | |
+| T3b | Pakartotinis prisijungimas pergeneruoja sesijos ID ir CSRF; senas sesijos ID nebegalioja | Saugumas (sesija) | Nauji ID, senas → `401` | |
+| T4 | Atsijungimas ir sesijos slapuko pakartojimas | Saugumas (sesija) | `204`, po to `401` | |
+| T4b | Suklastotas sesijos ID | Saugumas | `401` | |
+| T5 | Tiesioginė prieiga prie apsaugotų URL be prisijungimo; kliento bandymas kurti automobilį / žiūrėti ataskaitą | Neleistina prieiga | `401`; `403` | |
+| T5b | Kitas savininkas bando keisti, trinti automobilį/tarifą, įkelti nuotrauką, matyti rezervacijas | Nuosavybė | `403`, duomenys nepakeisti | |
+| T5c | Klientas bando atšaukti svetimą rezervaciją; savininkas atšaukia savo; atšaukia antrą kartą | Nuosavybė | `403`; `200`; `400` | |
+| T6 | Automobilio ir tarifo kūrimas, skaitymas, atnaujinimas | Sėkmė (CRUD) | `201`, `200` | |
+| T6b | Neegzistuojančio automobilio, tarifo, nuotraukos, rezervacijos skaitymas/keitimas | Klaidų tvarkymas | `404` | |
+| T7 | Kombinuota paieška: kategorija + maks. kaina (`services`) + tekstas (adresas) + laisvos datos (`bookings`) | Paieška (3 lentelės) | Grąžinami tik atitinkantys automobiliai | |
+| T8 | Kelių dienų rezervacija ir persidengianti rezervacija | Sėkmė + konfliktas | `201`, suma €144; `409` | |
+| T9 | Netikras JPEG, HTML failas, tuščias failas, > 5 MB failas | Failai (ataka) | `400` | |
+| T10 | Ataskaitos agregatai (`/businesses/report/summary`) | Skaičiavimas / ataskaita | Pajamos €144, 3 paros, vid. tarifas €48 | |
+| T11 | Automobilio/tarifo trynimas, kai yra aktyvi rezervacija; trynimas po atšaukimo | Nuorodų vientisumas | `409`; po atšaukimo `204`, susietų įrašų nelieka | |
+| T12 | Rezervacija praeityje, atvirkštinis intervalas, > 60 parų, svetimas tarifas, per ilgas ID, ne datos reikšmė | Netinkama įvestis | `422` / `404` | |
+| T13 | Per ilgi / tušti automobilio laukai, neigiama kaina, XSS (`<script>`) ir SQLi (`' OR 1=1 --`) reikšmės paieškoje | Netinkama įvestis / ataka | `422`; XSS saugomas kaip tekstas (JSON); SQLi → tuščias rezultatas, lentelė nepažeista | |
+| T14 | Tinkamo PNG įkėlimas su `../../etc/passwd.png` pavadinimu ir ištrynimas | Failai | `201`, serverio sugeneruotas UUID vardas, failas ištrinamas iš disko | |
+
+### Rankiniai testai (užpildyti)
+| Sritis | Kaip tikrinta | Rezultatas |
 |---|---|---|
-| T1 | Registracija su netinkamu el. paštu, trumpu slaptažodžiu, tuščiu vardu | `422 Unprocessable Entity` |
-| T2 | Prisijungimas sugeneruoja naują sesijos ID ir nustato `HttpOnly` + CSRF slapukus | `200 OK`, naujas `sharanrent_session` |
-| T3 | `POST /businesses` be arba su netinkamu `X-CSRF-Token` | `403 Forbidden` |
-| T4 | Atsijungimas (`POST /auth/logout`) ir pakartotinė prieiga prie `/auth/me` | `204` po to `401 Unauthorized` |
-| T5 | Klientas (`customer`) bando sukurti automobilį | `403 Forbidden` |
-| T6 | Pilnas automobilio ir tarifo CRUD (`POST`, `GET`, `PUT`, `DELETE`) | `201`, `200`, `204` |
-| T7 | Kombinuota paieška pagal kategoriją, maks. paros kainą (`services`) ir laisvas datas (`bookings`) | Grąžinami tik atitinkantys ir laisvi automobiliai |
-| T8 | Kelių dienų rezervacija ir persidengianti rezervacija tuo pačiu metu | Pirma `201`, persidengianti `409 Conflict` |
-| T9 | Netikro paveikslėlio (su `image/jpeg` MIME, bet tekstiniu turiniu) įkėlimas | `400 Bad Request` |
-| T10 | Ataskaitos agregatai (`GET /businesses/report/summary`) | Teisinga suma iš DB (`3 paros × €48 = €144`) |
+| Kalbos slapukas `sharanrent_lang` | Perjungti LT/EN, perkrauti puslapį, DevTools → Application → Cookies | |
+| Prisitaikantis dizainas | DevTools 375 px / 768 px / 1280 px – nėra horizontalaus slinkimo | |
+| Klaviatūra ir fokusas | Pagrindinis scenarijus (paieška → rezervacija) tik su Tab/Enter | |
+| Kontrastas, `alt`, `label` | Lighthouse / WAVE ataskaita | |
+| HTML / CSS validavimas | validator.w3.org, jigsaw.w3.org/css-validator | |
+| Naršyklės | Chrome (versija …), Firefox (versija …) | |
+| Konsolė / tinklas / serverio žurnalas | DevTools Console ir Network, uvicorn išvestis | |
+| Spausdinimas | `/dashboard/report` → Ctrl+P | |

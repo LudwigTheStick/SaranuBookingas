@@ -65,6 +65,29 @@ def _create_default_working_hours(db: Session, business_id: str) -> None:
         )
 
 
+ACTIVE_BOOKING_STATUSES = ("pending", "confirmed")
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _ensure_no_active_bookings(db: Session, *criteria) -> None:
+    """
+    Referential integrity rule: a vehicle or rental package cannot be deleted while
+    customers still hold active (pending/confirmed) bookings that have not ended yet.
+    Historical and cancelled bookings are deleted together with their parent (CASCADE).
+    """
+    now = datetime.now(timezone.utc)
+    active = db.query(Booking).filter(*criteria, Booking.status.in_(ACTIVE_BOOKING_STATUSES)).all()
+    upcoming = [b for b in active if _as_utc(b.end_time) > now]
+    if upcoming:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot delete: {len(upcoming)} active booking(s) still exist. Cancel or wait for them to end first.",
+        )
+
+
 def _booking_days(start_time: datetime, end_time: datetime) -> int:
     if end_time <= start_time:
         return 1
@@ -306,7 +329,7 @@ def delete_business(
     owner: User = Depends(get_current_business_owner),
 ):
     business = _ensure_owns_business(db, business_id, owner)
-    db.query(Booking).filter(Booking.business_id == business_id).delete()
+    _ensure_no_active_bookings(db, Booking.business_id == business_id)
     db.delete(business)
     db.commit()
 
@@ -361,7 +384,7 @@ def delete_service(
     service = db.query(Service).filter(Service.id == service_id, Service.business_id == business_id).first()
     if service is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rental package not found")
-    db.query(Booking).filter(Booking.service_id == service_id).delete()
+    _ensure_no_active_bookings(db, Booking.service_id == service_id)
     db.delete(service)
     db.commit()
 

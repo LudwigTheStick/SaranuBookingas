@@ -1,12 +1,19 @@
-from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class UserCreate(BaseModel):
+    """
+    Public self-registration always creates a `customer`. Fleet owner accounts are
+    provisioned by an administrator via `python -m app.create_owner` (see README),
+    so nobody can grant themselves elevated privileges. Unknown fields (e.g. `role`)
+    are rejected.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=2, max_length=120)
-    role: Literal["customer", "business_owner"] = "customer"
 
     @field_validator("full_name")
     @classmethod
@@ -25,9 +32,8 @@ class UserOut(BaseModel):
     role: str
 
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+class LoginOut(BaseModel):
+    user: UserOut
     csrf_token: str
 
 

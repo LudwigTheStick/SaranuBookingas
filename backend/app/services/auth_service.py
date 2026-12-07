@@ -4,8 +4,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, Response, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -19,7 +17,6 @@ CSRF_COOKIE_NAME = "sharanrent_csrf"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
 def hash_password(password: str) -> str:
@@ -28,12 +25,6 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
-
-
-def create_access_token(subject: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {"sub": subject, "exp": expire}
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
 def create_user_session(
@@ -99,53 +90,40 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def get_current_user(
-    request: Request,
-    bearer_token: Optional[str] = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> User:
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """
+    Resolves the authenticated user from the server-side session cookie.
+    For state-changing methods the `X-CSRF-Token` header must match the
+    session's synchronizer token (constant-time comparison).
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required",
     )
 
     session_id = request.cookies.get(SESSION_COOKIE_NAME)
-    if session_id:
-        session = db.query(UserSession).filter(UserSession.id == session_id).first()
-        if session is None or _as_utc(session.expires_at) <= datetime.now(timezone.utc):
-            if session is not None:
-                db.delete(session)
-                db.commit()
-            raise credentials_exception
+    if not session_id:
+        raise credentials_exception
 
-        if request.method in UNSAFE_METHODS:
-            header_csrf = request.headers.get("X-CSRF-Token", "")
-            if not header_csrf or not hmac.compare_digest(header_csrf, session.csrf_token):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Invalid or missing CSRF token",
-                )
+    session = db.query(UserSession).filter(UserSession.id == session_id).first()
+    if session is None or _as_utc(session.expires_at) <= datetime.now(timezone.utc):
+        if session is not None:
+            db.delete(session)
+            db.commit()
+        raise credentials_exception
 
-        user = db.query(User).get(session.user_id)
-        if user is None:
-            raise credentials_exception
-        return user
+    if request.method in UNSAFE_METHODS:
+        header_csrf = request.headers.get("X-CSRF-Token", "")
+        if not header_csrf or not hmac.compare_digest(header_csrf, session.csrf_token):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid or missing CSRF token",
+            )
 
-    if bearer_token:
-        try:
-            payload = jwt.decode(bearer_token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
-            user_id: Optional[str] = payload.get("sub")
-            if user_id is None:
-                raise credentials_exception
-        except JWTError:
-            raise credentials_exception
-
-        user = db.query(User).get(user_id)
-        if user is None:
-            raise credentials_exception
-        return user
-
-    raise credentials_exception
+    user = db.get(User, session.user_id)
+    if user is None:
+        raise credentials_exception
+    return user
 
 
 def get_current_business_owner(user: User = Depends(get_current_user)) -> User:

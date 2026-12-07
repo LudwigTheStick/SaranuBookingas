@@ -3,10 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import LoginRequest, Token, UserCreate, UserOut
+from app.schemas.auth import LoginOut, LoginRequest, UserCreate, UserOut
 from app.services.auth_service import (
     SESSION_COOKIE_NAME,
-    create_access_token,
     create_user_session,
     get_current_user,
     hash_password,
@@ -24,15 +23,16 @@ def register(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    existing = db.query(User).filter(User.email == payload.email).first()
+    email = payload.email.lower()
+    existing = db.query(User).filter(User.email == email).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     user = User(
-        email=payload.email,
+        email=email,
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
-        role=payload.role,
+        role="customer",
     )
     db.add(user)
     db.commit()
@@ -42,14 +42,14 @@ def register(
     return user
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=LoginOut)
 def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.email == payload.email).first()
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
     if user is None or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
 
@@ -59,8 +59,7 @@ def login(
         response,
         old_session_id=request.cookies.get(SESSION_COOKIE_NAME),
     )
-    token = create_access_token(subject=user.id)
-    return Token(access_token=token, csrf_token=session.csrf_token)
+    return LoginOut(user=UserOut.model_validate(user), csrf_token=session.csrf_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

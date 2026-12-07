@@ -173,11 +173,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  register(data: { email: string; password: string; full_name: string; role: Role }) {
+  register(data: { email: string; password: string; full_name: string }) {
     return request<User>("/auth/register", { method: "POST", body: JSON.stringify(data) });
   },
   login(data: { email: string; password: string }) {
-    return request<{ access_token: string; token_type: string; csrf_token: string }>("/auth/login", {
+    return request<{ user: User; csrf_token: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(data),
     });
