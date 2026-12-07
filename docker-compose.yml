@@ -1,0 +1,41 @@
+# SharanRent production stack: Cloudflare Tunnel -> frontend (Next.js, proxies /api) -> backend (FastAPI + SQLite)
+# Usage: cp .env.deploy.example .env && docker compose up -d --build
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: sqlite:////data/sharanrent.db
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_EXPIRE_MINUTES: ${SESSION_EXPIRE_MINUTES:-1440}
+    volumes:
+      - db:/data
+      - uploads:/app/uploads
+    # Not published: only reachable from the frontend container.
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    restart: unless-stopped
+    depends_on:
+      - backend
+    # Optional LAN access for troubleshooting (http://<LXC-IP>:3000).
+    # With COOKIE_SECURE=true login only works over HTTPS (i.e. via the tunnel domain).
+    ports:
+      - "${LAN_PORT:-3000}:3000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      - frontend
+
+volumes:
+  db:
+  uploads:

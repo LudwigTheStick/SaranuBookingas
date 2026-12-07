@@ -82,6 +82,11 @@ Atverkite `http://localhost:3000`.
 
 ---
 
+### 3. Diegimas serveryje (Docker + Cloudflare Tunnel)
+`docker-compose.yml` paleidžia backend, frontend ir `cloudflared`. Žingsnis po žingsnio instrukcija Proxmox LXC aplinkai: [docs/DEPLOY_PROXMOX.md](docs/DEPLOY_PROXMOX.md).
+
+---
+
 ## Demonstracinė paskyra ir prieigos lygiai
 - **Svečias (neprisijungęs):** gali naršyti VW Sharan sąrašą, filtruoti, peržiūrėti nuotraukas, tarifus ir tikrinti datų užimtumą.
 - **Nuomininkas (`customer`):** gali kurti paskyrą per `/register`, rezervuoti pasirinktą VW Sharan nurodytam datų intervalui ir atšaukti savo rezervacijas (`/account/bookings`).
